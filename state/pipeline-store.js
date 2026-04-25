@@ -73,6 +73,9 @@ export class PipelineStore extends EventEmitter {
 		if (idx === -1) return this;
 		this._components.splice(idx, 1);
 		if (this._selectedId === compId) this._selectedId = null;
+		if (this._components.length > 0) {
+			this._propagateDiameter(idx);
+		}
 		this.emit('components:change');
 		return this;
 	}
