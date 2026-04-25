@@ -6,15 +6,18 @@ import { pipelineStore }   from '../state/pipeline-store.js';
 
 export function createCatalogManager({ catBody, showToast }) {
 
-	// ── State ──────────────────────────────────────────────
+	// //<editor-fold desc="State">
 	let _focusedGi   = 0;
 	let _focusedIi   = 0;
 	let _expandedKey = null;
-	let _lastConfig  = {};
 
-	// ── Helpers ────────────────────────────────────────────
+	// Tek aktif component — expand açıkken editlenmiş hal, kapalıyken null
+	let _activeGi    = null;
+	let _activeIi    = null;
+	let _activeComp  = null;
+	// //</editor-fold>
 
-	// CA1: Single filtering point — hide 'pump' from the catalog
+	// //<editor-fold desc="Helpers">
 	function _visibleItems(grp) {
 		return grp.items.filter(it => it.type !== 'pump');
 	}
@@ -29,7 +32,6 @@ export function createCatalogManager({ catBody, showToast }) {
 		return _flatItems().findIndex(f => f.gi === _focusedGi && f.ii === _focusedIi);
 	}
 
-	// CA5: Remains private — removed from public API
 	function _getTemplate(gi, ii) {
 		return _visibleItems(CATALOG_DEF[gi])[ii];
 	}
@@ -50,9 +52,24 @@ export function createCatalogManager({ catBody, showToast }) {
 		catBody.querySelector('.cat-chip.focused')
 			?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 	}
+	// //</editor-fold>
 
-	// ── makeComp ───────────────────────────────────────────
-	function makeComp(template) {
+	// //<editor-fold desc="Active comp management">
+
+	/**
+	 * İstenen gi/ii için aktif component'i döndürür.
+	 * Eğer expand açık ve aynı slot ise mevcut editlenmiş _activeComp'u verir.
+	 * Değilse clean defaults ile yeni bir comp yaratır (kaydedilmez).
+	 */
+	function _buildComp(gi, ii) {
+		if (_activeComp && _activeGi === gi && _activeIi === ii) {
+			return _activeComp;
+		}
+		return _freshComp(_getTemplate(gi, ii));
+	}
+
+	/** Template'den sıfır override'lı yeni comp — diameter propagasyonu dahil */
+	function _freshComp(template) {
 		const comp = createComponent(template.type, template.subtype);
 		comp.name  = template.name ?? comp.name;
 
@@ -68,10 +85,47 @@ export function createCatalogManager({ catBody, showToast }) {
 		return comp;
 	}
 
-	// ── Render ─────────────────────────────────────────────
+	/** Ekleme sonrası veya expand kapanınca — active state'i sıfırla */
+	function _resetActive() {
+		_activeComp = null;
+		_activeGi   = null;
+		_activeIi   = null;
+	}
+
+	/** Insert + reset + expand kapat — tek ekleme noktası */
+	function _insertAndReset(comp, gi, ii) {
+		const last = pipelineStore.components.at(-1);
+		if (last && !comp.hasUserOverride('diameter_mm')) {
+			comp.override('diameter_mm', last.outDiameter_mm);
+		}
+
+		const result = pipelineStore.insert(comp, pipelineStore.components.length);
+		if (!result.success) {
+			showToast(`⚠ ${result.message}`);
+			return false;
+		}
+
+		_resetActive();
+		if (_expandedKey) {
+			const [eGi, eIi] = _expandedKey.split(':').map(Number);
+			_closeExpand(eGi, eIi);
+			_expandedKey = null;
+		}
+		return true;
+	}
+	// //</editor-fold>
+
+	// //<editor-fold desc="makeComp (public — dragstart için)">
+	function makeComp(template) {
+		// Public API — dışarıdan template ile çağrılabilir (backward compat)
+		return _freshComp(template);
+	}
+	// //</editor-fold>
+
+	// //<editor-fold desc="Render">
 	function render() {
 		catBody.innerHTML = CATALOG_DEF.map((grp, gi) => {
-			const validItems = _visibleItems(grp);   // CA1
+			const validItems = _visibleItems(grp);
 			if (!validItems.length) return '';
 			return `
         <div class="cat-chip-group">
@@ -80,9 +134,9 @@ export function createCatalogManager({ catBody, showToast }) {
             ${validItems.map((it, ii) => `
               <div class="cat-chip-wrap" data-gi="${gi}" data-ii="${ii}">
                 <div class="cat-chip" draggable="true" data-gi="${gi}" data-ii="${ii}">
-                  <span class="cat-chip-icon">${it.icon}</span> 
+                  <span class="cat-chip-icon">${it.icon}</span>
                   <span class="cat-chip-name">${it.desc}</span>
-                  <span class="cat-chip-arrow">▾</span>
+                  <span class="cat-chip-arrow">›</span>
                 </div>
                 <div class="cat-chip-expand" id="expand-${gi}-${ii}"></div>
               </div>`).join('')}
@@ -93,15 +147,26 @@ export function createCatalogManager({ catBody, showToast }) {
 		_updateFocusHighlight();
 		_bindCatalogEvents();
 	}
+	// //</editor-fold>
 
-	// ── Event binding ──────────────────────────────────────
+	// //<editor-fold desc="Event binding">
 	function _bindCatalogEvents() {
 		catBody.querySelectorAll('.cat-chip').forEach(el => {
 			const gi = parseInt(el.dataset.gi);
 			const ii = parseInt(el.dataset.ii);
 
 			el.ondragstart = (e) => {
-				e.dataTransfer.setData('text/plain', JSON.stringify(_getTemplate(gi, ii)));
+				// Drag başlarken: expand açıksa editlenmiş comp, değilse fresh defaults
+				const comp = _buildComp(gi, ii);
+				// Pending map'e koy — main.js drop handler alır
+				_pendingDrags.set(comp.id, comp);
+				e.dataTransfer.setData('text/plain', comp.id);
+				e.dataTransfer.effectAllowed = 'copy';
+			};
+
+			el.ondragend = () => {
+				// dragend'de resetlemiyoruz — drop başarılıysa main.js takePendingComp çağırır
+				// başarısız drag ise pending'de kalır, sorun yok (WeakMap değil ama temiz)
 			};
 
 			el.onclick = () => {
@@ -146,20 +211,24 @@ export function createCatalogManager({ catBody, showToast }) {
 			};
 		});
 	}
+	// //</editor-fold>
 
-	// ── Accordion ──────────────────────────────────────────
+	// //<editor-fold desc="Accordion">
 	function _toggleExpand(gi, ii) {
 		const key = `${gi}:${ii}`;
 
 		if (_expandedKey === key) {
+			// Aynı chip — kapat, active'i sıfırla
 			_closeExpand(gi, ii);
 			_expandedKey = null;
+			_resetActive();
 			return;
 		}
 
 		if (_expandedKey) {
 			const [oldGi, oldIi] = _expandedKey.split(':').map(Number);
 			_closeExpand(oldGi, oldIi);
+			_resetActive();
 		}
 
 		_expandedKey = key;
@@ -171,11 +240,20 @@ export function createCatalogManager({ catBody, showToast }) {
 		const expandEl = document.getElementById(`expand-${gi}-${ii}`);
 		if (!expandEl) return;
 
-		const comp = makeComp(template);
-		const key  = `${template.type}:${template.subtype}`;
-		const saved = _lastConfig[key];
-		if (saved) Object.entries(saved).forEach(([k, v]) => comp.override(k, v, true));
+		// Yeni aktif comp yarat — tüm edit'ler buna gidecek
+		const comp = _freshComp(template);
 
+		if (template.type === 'transition') {
+			const last = pipelineStore.components.at(-1);
+			if (last) comp.override('d_in_mm', last.outDiameter_mm, false);
+		}
+
+		// Active state'i kaydet
+		_activeComp = comp;
+		_activeGi   = gi;
+		_activeIi   = ii;
+
+		// Render
 		const tmp = document.createElement('div');
 		tmp.innerHTML = comp.renderPropsHTML();
 		tmp.querySelectorAll('.prop-row').forEach(row => {
@@ -197,14 +275,7 @@ export function createCatalogManager({ catBody, showToast }) {
 		_bindExpandInputs(comp, expandEl);
 
 		expandEl.querySelector('.cat-expand-add').onclick = () => {
-			const last = pipelineStore.components.at(-1);
-			if (last && !comp.hasUserOverride('diameter_mm')) {
-				comp.override('diameter_mm', last.outDiameter_mm);
-			}
-			_lastConfig[key] = { ...comp._overrides };
-			pipelineStore.insert(comp, pipelineStore.components.length);
-			_closeExpand(gi, ii);
-			_expandedKey = null;
+			_insertAndReset(comp, gi, ii);
 		};
 
 		requestAnimationFrame(() => {
@@ -223,8 +294,13 @@ export function createCatalogManager({ catBody, showToast }) {
 
 		catBody.querySelector(`.cat-chip[data-gi="${gi}"][data-ii="${ii}"]`)?.focus();
 	}
+	// //</editor-fold>
 
-	// ── Keyboard Navigation ────────────────────────────────
+	// //<editor-fold desc="Pending drags map">
+	const _pendingDrags = new Map();
+	// //</editor-fold>
+
+	// //<editor-fold desc="Keyboard Navigation">
 	function navigateUp() {
 		const flat = _flatItems();
 		if (!flat.length) return;
@@ -250,12 +326,10 @@ export function createCatalogManager({ catBody, showToast }) {
 	function addDirect() {
 		const template = _getFocusedTemplate();
 		if (!template) return;
-		const comp  = makeComp(template);
-		const key   = `${template.type}:${template.subtype}`;
-		const saved = _lastConfig[key];
-		if (saved) Object.entries(saved).forEach(([k, v]) => comp.override(k, v, true));
-		pipelineStore.insert(comp, pipelineStore.components.length);
-		showToast(`✓ ${template.desc ?? template.subtype} added`);
+		// Expand açıksa editlenmiş comp, değilse fresh defaults
+		const comp = _buildComp(_focusedGi, _focusedIi);
+		const ok = _insertAndReset(comp, _focusedGi, _focusedIi);
+		if (ok) showToast(`✓ ${template.desc ?? template.subtype} added`);
 	}
 
 	function toggleExpandFocused() {
@@ -267,13 +341,14 @@ export function createCatalogManager({ catBody, showToast }) {
 		const [gi, ii] = _expandedKey.split(':').map(Number);
 		_closeExpand(gi, ii);
 		_expandedKey = null;
+		_resetActive();
 		return true;
 	}
 
 	function getExpandedKey() { return _expandedKey; }
+	// //</editor-fold>
 
-	// ── Public API ─────────────────────────────────────────
-	// CA5: _getTemplate and _focusedGi/Ii removed from public API
+	// //<editor-fold desc="Public API">
 	return {
 		render,
 		makeComp,
@@ -283,8 +358,15 @@ export function createCatalogManager({ catBody, showToast }) {
 		toggleExpandFocused,
 		closeExpanded,
 		getExpandedKey,
-		getTemplate: _getTemplate,                              // For keyboard-controller
+		getTemplate: _getTemplate,
+		takePendingComp(id) {
+			const comp = _pendingDrags.get(id) ?? _pendingDrags.get(Number(id));
+			_pendingDrags.delete(id);
+			_pendingDrags.delete(Number(id));
+			return comp;
+		},
 		get focusedGi() { return _focusedGi; },
 		get focusedIi() { return _focusedIi; },
 	};
+	// //</editor-fold>
 }

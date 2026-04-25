@@ -1,4 +1,5 @@
 'use strict';
+
 import { SystemConfig } from '../state/system-config.js';
 import { ComponentBase, registerComponentType } from './base.js';
 import { Units } from '../data/unit-system.js';
@@ -8,10 +9,9 @@ const FIT_W = 20;
 const HALF  = 9;
 const TAPER = 4;
 
-const DEFAULT_D_IN_REDUCER  = 53.1;
-const DEFAULT_D_OUT_REDUCER = 26.9;
-const DEFAULT_CONE_ANGLE    = 10;   // degrees — ASME B16.5 typical
-
+const DEFAULT_D_IN_REDUCER  = TRANSITION_PAIRS[4].d_in;
+const DEFAULT_D_OUT_REDUCER = TRANSITION_PAIRS[4].d_out;
+const DEFAULT_CONE_ANGLE    = 10;
 
 export class TransitionComponent extends ComponentBase {
 
@@ -37,7 +37,6 @@ export class TransitionComponent extends ComponentBase {
 			this.override('d_in_mm',  DEFAULT_D_OUT_REDUCER);
 			this.override('d_out_mm', DEFAULT_D_IN_REDUCER);
 		}
-		// Cone angle: sistem default'u, kullanıcı override edebilir
 		this.override('cone_angle_deg', DEFAULT_CONE_ANGLE, false);
 	}
 	// </editor-fold>
@@ -46,12 +45,13 @@ export class TransitionComponent extends ComponentBase {
 	override(key, val, isUser) {
 		const result = ComponentBase.prototype.override.call(this, key, val, isUser);
 
-		// d_in değişince d_out'u catalog'dan otomatik güncelle
-		// Sadece sistem set ediyorsa (isUser=false) — kullanıcı override varsa dokunma
-		if (key === 'd_in_mm' && !isUser) {
+		// d_in_mm değişince d_out_mm'i catalog'dan otomatik güncelle —
+		// SADECE sistem set ediyorsa (isUser=false) VE kullanıcı d_out_mm'yi seçmediyse.
+		if (key === 'd_in_mm' && !isUser && !this.hasUserOverride('d_out_mm')) {
 			const allPairs = this.isReducer ? TRANSITION_PAIRS : EXPANDER_PAIRS;
 			const pairs    = allPairs.filter(p => p.d_in === val);
-			const hasMatch = pairs.some(p => p.d_out === this.d_out_mm);
+			const curOut   = this._overrides.d_out_mm;
+			const hasMatch = pairs.some(p => p.d_out === curOut);
 
 			if (!hasMatch && pairs.length > 0) {
 				ComponentBase.prototype.override.call(this, 'd_out_mm', pairs[0].d_out, false);
@@ -122,14 +122,13 @@ export class TransitionComponent extends ComponentBase {
 		const pairs    = allPairs.filter(p => p.d_in === this.d_in_mm);
 
 		const curVal = `${this.d_in_mm}|${this.d_out_mm}`;
-		const opts   = pairs.map(p =>
-			`<option value="${p.d_in}|${p.d_out}" ${`${p.d_in}|${p.d_out}` === curVal ? 'selected' : ''}>
-				${p.label}
-			</option>`
-		).join('');
+		const opts   = pairs.map(p => {
+			const val = `${p.d_in}|${p.d_out}`;
+			return `<option value="${val}" ${val === curVal ? 'selected' : ''}>${p.label}</option>`;
+		}).join('');
 
-		const angle  = this.cone_angle_deg;
-		const len    = this.length_m;
+		const angle = this.cone_angle_deg;
+		const len   = this.length_m;
 
 		return [
 			this.row('Fitting',
@@ -143,12 +142,10 @@ export class TransitionComponent extends ComponentBase {
 				this.dimValue(`${this.d_out_mm} mm`) +
 				this.hint(this.d_out_mm, v => Units.diameter(v))),
 
-			// Cone angle: kullanıcı bu değeri doğrudan edit eder → length otomatik değişir
 			this.row('Cone Angle',
 				this.input('cone_angle_deg', angle) +
 				this.slider('cone_angle_deg', angle), '°'),
 
-			// Length: türetilmiş, readonly (cone angle + diameters'dan hesaplanır)
 			this.row('Length',
 				this.dimValue(`${len.toFixed(3)} m`) +
 				this.hint(len, v => Units.length(v)), 'm'),

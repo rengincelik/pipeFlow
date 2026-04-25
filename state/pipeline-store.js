@@ -5,40 +5,41 @@ import { SystemConfig }   from './system-config.js';
 import { computeLayout }  from '../utils/layout.js';
 import { resetIdCounter } from '../components/base.js';
 
-
-// S5: computeLayout now imported from utils/layout.js — dependency on svg-renderer.js REMOVED
-
 export class PipelineStore extends EventEmitter {
 	constructor() {
 		super();
-		this._components = [];   // ComponentBase[]
+		this._components = [];
 		this._selectedId  = null;
-
-		// Recalculate when SystemConfig changes
 		SystemConfig.on('change', () => this.emit('components:change'));
 	}
 
+	// <editor-fold desc="insert">
 	insert(comp, atIndex = this._components.length) {
-		if (atIndex > 0) {
-			const prev  = this._components[atIndex - 1];
+		const clampedIdx = Math.max(1, atIndex);
+
+		if (clampedIdx > 0 && this._components.length > 0) {
+			const prev  = this._components[clampedIdx - 1];
 			const prevD = prev.outDiameter_mm;
 
 			const isTransition = comp.subtype === 'reducer' || comp.subtype === 'expander';
 
 			if (isTransition) {
-				// Entry diameter always inherits from the previous component
-				comp._overrides.d_in_mm = prevD;
+				// override() kullan — TransitionComponent hook'u tetiklensin
+				// hook d_out_mm'yi catalog'dan otomatik seçer (kullanıcı override yoksa)
+				comp.override('d_in_mm', prevD, false);
 			} else if (!comp.hasOverride('diameter_mm')) {
 				comp.override('diameter_mm', prevD);
 			}
 		}
 
-		this._components.splice(atIndex, 0, comp);
-		this._propagateDiameter(atIndex);
+		this._components.splice(clampedIdx, 0, comp);
+		this._propagateDiameter(clampedIdx);
 		this.emit('components:change');
-		return this;
+		return { success: true };
 	}
+	// </editor-fold>
 
+	// <editor-fold desc="_propagateDiameter">
 	_propagateDiameter(fromIdx = 1) {
 		const comps = this._components;
 
@@ -50,18 +51,23 @@ export class PipelineStore extends EventEmitter {
 			const isTransition = curr.subtype === 'reducer' || curr.subtype === 'expander';
 
 			if (isTransition) {
-				curr._overrides.d_in_mm = prevD;
+				// override() kullan — hook d_out_mm'yi catalog'dan günceller
+				// kullanıcı d_out_mm'yi seçtiyse hook dokunmaz (hasUserOverride kontrolü hook içinde)
+				curr.override('d_in_mm', prevD, false);
 			} else if (!curr.hasUserOverride('diameter_mm')) {
 				curr.override('diameter_mm', prevD);
 			}
 		}
 	}
+	// </editor-fold>
 
-	// M8: Public wrapper — use this instead of calling _propagateDiameter directly from outside
+	// <editor-fold desc="propagateDiameterFrom">
 	propagateDiameterFrom(comp) {
 		this._propagateDiameter(this._components.indexOf(comp));
 	}
+	// </editor-fold>
 
+	// <editor-fold desc="remove / clear / select">
 	remove(compId) {
 		const idx = this._components.findIndex(c => c.id === compId);
 		if (idx === -1) return this;
@@ -85,7 +91,9 @@ export class PipelineStore extends EventEmitter {
 	}
 
 	deselect() { return this.select(null); }
+	// </editor-fold>
 
+	// <editor-fold desc="serialize / deserialize">
 	serialize() {
 		return {
 			version: 2,
@@ -102,38 +110,29 @@ export class PipelineStore extends EventEmitter {
 
 		const comps = data.components ?? [];
 
-		// S9: The first element must be a pump — abort loading otherwise
 		if (comps.length > 0 && comps[0].type !== 'pump') {
 			console.error('[PipelineStore] deserialize: First element is not a pump, loading aborted.');
 			this.emit('components:change');
 			return this;
 		}
 
-		// B4: Direct push instead of insert() — each element retrieves its ID from serialized data
-		// Using insert() would trigger _propagateDiameter at every step (unnecessary)
 		comps.forEach(d => {
 			const comp = componentFactory(d.type, d.subtype);
 			comp.applySerializedData(d);
 			this._components.push(comp);
 		});
 
-		// Trigger diameter propagation once after all elements are placed
 		this._propagateDiameter(1);
 
-		// B3: Find the highest loaded ID and align the counter
 		const maxId = this._components.reduce((m, c) => Math.max(m, c.id), 0);
 		resetIdCounter(maxId);
 
 		this.emit('components:change');
 		return this;
 	}
+	// </editor-fold>
 
-	get selectedId()   { return this._selectedId; }
-	get selectedComp() { return this._components.find(c => c.id === this._selectedId) ?? null; }
-	get layout()       { return computeLayout(this._components); }
-	get components()   { return [...this._components]; }
-	get length()       { return this._components.length; }
-
+	// <editor-fold desc="getWarnings">
 	getWarnings() {
 		const warnings = [];
 		const comps    = this._components;
@@ -152,7 +151,7 @@ export class PipelineStore extends EventEmitter {
 					next._overrides.d_in_mm != null;
 
 				warnings.push({
-					atIndex:  i,           // Connection point between index i and i+1
+					atIndex:  i,
 					fromComp: curr,
 					toComp:   next,
 					fromD:    currOut,
@@ -167,6 +166,15 @@ export class PipelineStore extends EventEmitter {
 
 		return warnings;
 	}
+	// </editor-fold>
+
+	// <editor-fold desc="getters">
+	get selectedId()   { return this._selectedId; }
+	get selectedComp() { return this._components.find(c => c.id === this._selectedId) ?? null; }
+	get layout()       { return computeLayout(this._components); }
+	get components()   { return [...this._components]; }
+	get length()       { return this._components.length; }
+	// </editor-fold>
 }
 
 export const pipelineStore = new PipelineStore();

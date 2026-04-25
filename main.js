@@ -486,8 +486,6 @@ function bindFluidControls() {
 		Actions.updateFluid();
 	};
 }
-
-//TODO: properties kısmının handlerı çalışmıyor
 function bindResizeHandlers() {
 	document.querySelectorAll('.resize-handler').forEach(h =>
 		h.onmousedown = (e) => Actions.handleComponentResize(e, h)
@@ -507,8 +505,14 @@ function bindDragDrop() {
 	};
 	DOM.canvasScroll.ondrop = (e) => {
 		e.preventDefault();
-		const template = JSON.parse(e.dataTransfer.getData('text/plain'));
-		pipelineStore.insert(CatalogManager.makeComp(template), Interactions.dropIdx);
+		const id   = e.dataTransfer.getData('text/plain');
+		const comp = CatalogManager.takePendingComp(id);
+		if (!comp) return;
+
+		const result = pipelineStore.insert(comp, Interactions.dropIdx);
+		if (!result.success) {
+			showToast(`⚠ ${result.message}`);
+		}
 	};
 }
 
