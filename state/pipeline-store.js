@@ -17,20 +17,7 @@ export class PipelineStore extends EventEmitter {
 	insert(comp, atIndex = this._components.length) {
 		const clampedIdx = Math.max(1, atIndex);
 
-		if (clampedIdx > 0 && this._components.length > 0) {
-			const prev  = this._components[clampedIdx - 1];
-			const prevD = prev.outDiameter_mm;
 
-			const isTransition = comp.subtype === 'reducer' || comp.subtype === 'expander';
-
-			if (isTransition) {
-				// override() kullan — TransitionComponent hook'u tetiklensin
-				// hook d_out_mm'yi catalog'dan otomatik seçer (kullanıcı override yoksa)
-				comp.override('d_in_mm', prevD, false);
-			} else if (!comp.hasOverride('diameter_mm')) {
-				comp.override('diameter_mm', prevD);
-			}
-		}
 
 		this._components.splice(clampedIdx, 0, comp);
 		this._propagateDiameter(clampedIdx);

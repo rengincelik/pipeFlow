@@ -123,6 +123,14 @@ export function createCatalogManager({ catBody, showToast }) {
 	// //</editor-fold>
 
 	// //<editor-fold desc="Render">
+	function resetCatalogUI() {
+		if (_expandedKey) {
+			const [gi, ii] = _expandedKey.split(':').map(Number);
+			_closeExpand(gi, ii);
+			_expandedKey = null;
+		}
+		_resetActive();
+	}
 	function render() {
 		catBody.innerHTML = CATALOG_DEF.map((grp, gi) => {
 			const validItems = _visibleItems(grp);
@@ -165,8 +173,7 @@ export function createCatalogManager({ catBody, showToast }) {
 			};
 
 			el.ondragend = () => {
-				// dragend'de resetlemiyoruz — drop başarılıysa main.js takePendingComp çağırır
-				// başarısız drag ise pending'de kalır, sorun yok (WeakMap değil ama temiz)
+				resetCatalogUI();
 			};
 
 			el.onclick = () => {
@@ -363,10 +370,12 @@ export function createCatalogManager({ catBody, showToast }) {
 			const comp = _pendingDrags.get(id) ?? _pendingDrags.get(Number(id));
 			_pendingDrags.delete(id);
 			_pendingDrags.delete(Number(id));
+			this.closeExpanded();
 			return comp;
 		},
 		get focusedGi() { return _focusedGi; },
 		get focusedIi() { return _focusedIi; },
+		resetCatalogUI,
 	};
 	// //</editor-fold>
 }
