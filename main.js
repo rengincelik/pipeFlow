@@ -314,7 +314,7 @@ const UI = {
 		hudUpdater.update(snapshot);
 		// PRV data-live alanları
 		if (!snapshot?.nodes) return;
-		const selectedComp = pipelineStore.selectedComponent;
+		const selectedComp = pipelineStore.selectedComp;
 		if (!selectedComp || selectedComp.subtype !== 'prv') return;
 
 		const node = snapshot.nodes.find(n => n.id === selectedComp.id);
@@ -712,10 +712,6 @@ const CatalogManager = createCatalogManager({
 		diagnosticEngine.evaluate(null);
 	});
 
-// Evaluate on store change (no snapshot — config rules only)
-	pipelineStore.on('components:change', () => {
-		diagnosticEngine.evaluate(null);
-	});
 
 	// 5d. İlk yükleme — tabManager.init() aktif tab'ı belirledi,
 	// storage key artık doğru. Eski loadProject/setupInitialState koşulu:

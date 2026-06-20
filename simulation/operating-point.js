@@ -1,0 +1,242 @@
+'use strict';
+
+/**
+ * OPERATING POINT SOLVER
+ *
+ * evaluateSystem   — verilen Q'da tüm node'ları hesaplar (tek geçiş)
+ * findOperatingPoint — bisection ile P_final = P_ATM koşulunu çözer
+ * resolveOperatingPoint — PRV inner iteration + son hesap (engine._tick'ten çağrılır)
+ *
+ * Engine state'ini bilmez. Sadece component listesi + fluid alır.
+ */
+
+import {
+	P_ATM,
+	MAX_ITER_OP, OP_TOL,
+	MAX_PRV_ITER, PRV_TOL, PRV_K_MAX, PRV_V_MIN,
+	NodeState,
+} from './engine-constants.js';
+
+import {
+	calcPump,
+	calcPipe,
+	calcElbow,
+	calcTransition,
+	calcValve,
+	calcPRV,
+} from './component-calcs.js';
+
+// <editor-fold desc="evaluateSystem">
+/**
+ * Verilen Q debisinde tüm componentları zincir halinde hesaplar.
+ * Blocked valve sonrası elemanlar DRY state'e geçer.
+ *
+ * @param {Array}  components   PipelineStore.components
+ * @param {object} pumpParams   pump.getSafeParams() + { fluid }
+ * @param {number} Q_m3s        Debi (m³/s)
+ * @param {number} rampF        Ramp faktörü [0–1]
+ * @param {object} fluid        { rho, mu }
+ * @param {object} prvOverrides { [compId]: K } — PRV iteration'dan gelir
+ * @returns {{ P_final, nodes, isBlocked }}
+ */
+export function evaluateSystem(components, pumpParams, Q_m3s, rampF, fluid, prvOverrides = {}) {
+	const nodes = [];
+	let P_current = P_ATM;
+	let D_current = pumpParams.diameter_mm;
+	let isBlocked = false;
+
+	for (let i = 0; i < components.length; i++) {
+		const comp   = components[i];
+		const params = { ...comp.getSafeParams(), fluid };
+		let result;
+
+		if (isBlocked) {
+			result = {
+				P_out: P_current, D_out_mm: D_current,
+				dP_major: 0, dP_minor: 0, v: 0, Re: 0,
+				negativePressure: false,
+				nodeState: NodeState.DRY,
+			};
+		} else {
+			switch (comp.type) {
+				case 'pump':
+					result = calcPump(params, P_current, Q_m3s, rampF);
+					break;
+				case 'pipe':
+					result = calcPipe(params, P_current, Q_m3s, fluid);
+					break;
+				case 'elbow':
+					result = calcElbow(params, P_current, Q_m3s, fluid);
+					break;
+				case 'transition':
+					result = calcTransition(params, P_current, Q_m3s, fluid);
+					break;
+				case 'valve':
+					if (params.subtype === 'prv') {
+						const K_override = Object.prototype.hasOwnProperty.call(prvOverrides, comp.id)
+							? prvOverrides[comp.id]
+							: null;
+						result = calcPRV(params, P_current, Q_m3s, fluid, K_override);
+					} else {
+						result = calcValve(params, P_current, Q_m3s, fluid);
+						if (result.nodeState === NodeState.BLOCKED) isBlocked = true;
+					}
+					break;
+				default:
+					result = {
+						P_out: P_current, D_out_mm: D_current,
+						dP_major: 0, dP_minor: 0, v: 0, Re: 0,
+						negativePressure: false,
+						nodeState: NodeState.FLOWING,
+					};
+			}
+		}
+
+		nodes.push({
+			id:               comp.id,
+			type:             comp.type,
+			subtype:          comp.subtype,
+			name:             comp.name,
+			P_in:             P_current,
+			P_out:            result.P_out,
+			dP_major:         result.dP_major  ?? 0,
+			dP_minor:         result.dP_minor  ?? 0,
+			dP_total:         (result.dP_major ?? 0) + (result.dP_minor ?? 0),
+			v:                result.v,
+			Re:               result.Re,
+			f:                result.f,
+			K:                result.K,
+			opening:          result.opening,
+			H_actual:         result.H_actual,
+			P_shaft:          result.P_shaft,
+			prvState:         result.prvState,
+			nodeState:        result.nodeState,
+			negativePressure: result.negativePressure ?? false,
+			P_set_Pa:         comp.type === 'valve' && comp.subtype === 'prv' ? params.P_set_Pa : undefined,
+		});
+
+		P_current = result.P_out;
+		D_current = result.D_out_mm;
+	}
+
+	return { P_final: P_current, nodes, isBlocked };
+}
+// </editor-fold>
+
+// <editor-fold desc="findOperatingPoint">
+/**
+ * Bisection ile P_final(Q) = P_ATM koşulunu çözer.
+ * Q aralığı: [1e-6, max(Q_max*1.1, Q_prev*2, 0.01)]
+ *
+ * @param {Array}  components
+ * @param {object} pumpParams
+ * @param {number} rampF
+ * @param {object} fluid
+ * @param {number} Q_prev       Önceki tick'teki Q (başlangıç tahmini için)
+ * @param {object} prvOverrides
+ * @returns {{ Q_op, converged, iterations, nodes, isBlocked }}
+ */
+export function findOperatingPoint(components, pumpParams, rampF, fluid, Q_prev, prvOverrides = {}) {
+	const Q_max = pumpParams.hq_coeffs
+		? Math.sqrt(-pumpParams.hq_coeffs.a0 / (pumpParams.hq_coeffs.a2 || -1e-6))
+		: (pumpParams.Q_nom ?? 0.01) * 2;
+
+	let Q_lo = 1e-6;
+	let Q_hi = Math.max(Q_max * 1.1, Q_prev * 2, 0.01);
+
+	const F = (Q) => {
+		const { P_final } = evaluateSystem(components, pumpParams, Q, rampF, fluid, prvOverrides);
+		return P_final - P_ATM;
+	};
+
+	const F_lo = F(Q_lo);
+	const F_hi = F(Q_hi);
+
+	if (F_lo * F_hi > 0) {
+		return { Q_op: Q_prev, converged: false, iterations: 0, nodes: null, isBlocked: false };
+	}
+
+	let Q_mid = Q_lo;
+	let iter  = 0;
+
+	for (iter = 0; iter < MAX_ITER_OP; iter++) {
+		Q_mid = (Q_lo + Q_hi) / 2;
+		const F_mid = F(Q_mid);
+		if (Math.abs(Q_hi - Q_lo) < OP_TOL) break;
+		if (F_lo * F_mid <= 0) Q_hi = Q_mid;
+		else                   Q_lo = Q_mid;
+	}
+
+	const converged            = Math.abs(Q_hi - Q_lo) < OP_TOL * 10;
+	const { nodes, isBlocked } = evaluateSystem(components, pumpParams, Q_mid, rampF, fluid, prvOverrides);
+
+	return { Q_op: Q_mid, converged, iterations: iter, nodes, isBlocked };
+}
+// </editor-fold>
+
+// <editor-fold desc="resolveOperatingPoint">
+/**
+ * PRV inner iteration + son operating point hesabı.
+ * Engine._tick() sadece bunu çağırır.
+ *
+ * Algoritma:
+ *   1. Pipeline'da PRV var mı bak.
+ *   2. Varsa: iteratif K güncellemesi (max MAX_PRV_ITER).
+ *      Her iterasyonda yeni Q bul → PRV K'larını güncelle → dQ ve dK kontrol.
+ *   3. PRV yoksa direkt findOperatingPoint.
+ *   4. Sonuç: { Q_op, converged, iterations, nodes, isBlocked }
+ *
+ * @param {Array}  components
+ * @param {object} pumpParams   — { hq_coeffs, efficiency, diameter_mm, fluid }
+ * @param {number} rampF
+ * @param {object} fluid        — { rho, mu }
+ * @param {number} Q_prev
+ * @returns {{ Q_op, converged, iterations, nodes, isBlocked }}
+ */
+export function resolveOperatingPoint(components, pumpParams, rampF, fluid, Q_prev) {
+	const prvComps = components.filter(c => c.type === 'valve' && c.subtype === 'prv');
+
+	let prvOverrides = {};
+	let Q_iter       = Q_prev;
+
+	// <editor-fold desc="PRV inner iteration">
+	if (prvComps.length > 0) {
+		for (let iter = 0; iter < MAX_PRV_ITER; iter++) {
+			const { Q_op, nodes: iterNodes } = findOperatingPoint(
+				components, pumpParams, rampF, fluid, Q_iter, prvOverrides
+			);
+
+			if (!iterNodes) break;
+
+			let maxDeltaK = 0;
+
+			for (const prv of prvComps) {
+				const node  = iterNodes.find(n => n.id === prv.id);
+				const P_in  = node?.P_in  ?? 0;
+				const P_set = prv.getParams().P_set_Pa;
+				const v     = node?.v     ?? 0;
+				const rho   = fluid.rho;
+
+				const dP_excess = P_in - P_set;
+				let K_new = 0;
+				if (dP_excess > 0 && v > PRV_V_MIN) {
+					K_new = Math.min(dP_excess / (0.5 * rho * v * v), PRV_K_MAX);
+				}
+
+				const K_old           = prvOverrides[prv.id] ?? 0;
+				maxDeltaK             = Math.max(maxDeltaK, Math.abs(K_new - K_old));
+				prvOverrides[prv.id]  = K_new;
+			}
+
+			const dQ = Math.abs(Q_op - Q_iter);
+			Q_iter   = Q_op;
+
+			if (dQ < PRV_TOL && maxDeltaK < 1.0) break;
+		}
+	}
+	// </editor-fold>
+
+	// Son çözüm — PRV override'larıyla
+	return findOperatingPoint(components, pumpParams, rampF, fluid, Q_iter, prvOverrides);
+}
+// </editor-fold>

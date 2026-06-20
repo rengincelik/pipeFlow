@@ -12,7 +12,7 @@ import { FlowAnimator } from './renderer/flow-animator.js';
 import { TooltipManager } from './renderer/tooltip-manager.js';
 
 // Simulation
-import { SimulationEngine, SysState } from './Simulation/simulation-engine.js';
+import { SimulationEngine, SysState } from './simulation/simulation-engine.js';
 
 // data ve component management
 import { Units } from './data/unit-system.js';
