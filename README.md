@@ -19,7 +19,7 @@ No installation. No login. Drag, drop, simulate.
 ΔP = f · (L/D) · ½ρv²
 ```
 
-Friction factor (f): `f = 64/Re` in laminar flow; Colebrook-White iteration in turbulent flow (Newton-Raphson, max 50 iterations, tolerance 1×10⁻⁶).
+Friction factor (f): `f = 64/Re` in laminar flow; Colebrook-White iteration in turbulent flow.
 
 **Minor losses** — K-coefficient method:
 
