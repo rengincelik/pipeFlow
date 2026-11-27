@@ -1,15 +1,158 @@
-# PipeFlow — Pipeline Flow Simulator
+# PipeFlow
 
 > **[▶ Open Live Demo](https://rengincelik.github.io/pipeFlow/)**
 
-A browser-based, real-time pipeline hydraulics simulator for process engineers.  
-No installation. No login. Drag, drop, simulate.
+A real-time simulation app that runs entirely in the browser. You build a pipe system by drag and drop (pumps, pipes, valves, elbows, reducers), press start, and the engine recalculates pressures and flows every 100 ms while charts and diagnostics update live.
+
+Plain JavaScript (ES modules): no framework, no dependencies, no build step.
+
 
 ---
 
-## For Engineers
+## Highlights
 
-### Physical Model
+- **Layered architecture** — the simulation layer has no DOM access: the physics is plain functions, run by a separate engine class. State changes are published through a custom `EventEmitter`, and the engine reports each tick to rendering and UI through callbacks.
+- **Tick-based engine with a state machine** — `IDLE → RUNNING → ALARM`, with a pump start-up ramp and overload detection.
+- **Iterative solvers every tick** — fixed-point iteration for pipe friction, bisection for the pump operating point, and an inner convergence loop for the pressure relief valve.
+- **Rule engine** — 22 diagnostic rules run alongside the simulation without stopping it; each result has a severity, the affected component and advice.
+- **Extensible components** — a new component type is a class plus a calc function and a catalog entry (see [Adding a New Component](#adding-a-new-component)).
+- **Persistence** — JSON import/export and per-tab auto-save in `localStorage`.
+- **SI internally, units at the edge** — all calculations in SI; metric/imperial conversion happens only in the display layer.
+
+### Run locally
+
+ES modules do not load from `file://`, so serve the folder with any static server:
+
+```sh
+python3 -m http.server 8000     # then open http://localhost:8000
+```
+
+
+---
+
+## How It's Built
+
+### Stack
+
+- **Vanilla JS (ES Modules)** — no framework, no bundler, no build step
+- **SVG** — pipeline canvas, component geometry, layer system
+- **Canvas 2D** — chart rendering, flow particle animation
+- **requestAnimationFrame** — particle animation loop
+- **setInterval (100 ms)** — simulation tick loop
+
+### Architecture
+
+```
+main.js
+├── core/
+│   ├── event-emitter.js      — publish/subscribe between modules
+│   └── override-mixin.js     — user values over system defaults
+├── state/
+│   ├── pipeline-store.js     — component CRUD, layout, diameter propagation
+│   ├── system-config.js      — global defaults, override system
+│   ├── tab-manager.js        — multiple projects as tabs
+│   └── project-io.js         — JSON import/export, localStorage auto-save
+├── components/               — pump, pipe, elbow, transition, valve, prv
+├── simulation/               — no DOM access; pure calculations + orchestration
+│   ├── simulation-engine.js  — state machine, tick loop
+│   ├── operating-point.js    — solves the system each tick (bisection)
+│   ├── component-calcs.js    — pressure change per component type
+│   ├── fluid-mechanics.js    — friction factor, Reynolds, minor losses
+│   └── engine-constants.js   — tolerances, iteration caps, enums
+├── diagnostics/
+│   ├── diagnostic-rules.js   — 22 rule objects
+│   ├── diagnostic-engine.js  — throttled evaluate(), observer pattern
+│   └── diagnostic-panel.js   — runtime DOM patch into Analysis panel
+├── renderer/
+│   ├── svg-renderer.js       — layout calculation, SVG drawing, layer system
+│   ├── chart-renderer.js     — dual-panel Canvas 2D chart
+│   ├── flow-animator.js      — continuous particle system, Bézier elbows
+│   └── tooltip-manager.js    — hover data, NaN-safe formatting
+├── ui/, input/               — panels, catalog, zoom, keyboard shortcuts
+└── data/
+    ├── catalogs.js           — component catalog, DN list, materials
+    ├── fluid-model.js        — empirical fluid models (water, EG50)
+    └── unit-system.js        — metric / imperial display conversion
+```
+
+### Data Flow
+
+```
+User interaction
+    ↓
+PipelineStore  →  SVGRenderer · FlowAnimator · DiagnosticEngine (config rules)
+
+SimulationEngine._tick()  [every 100 ms]
+    ↓
+DiagnosticEngine.evaluate(snapshot)   ← physics + pump rules
+    ↓  onTick(snapshot)
+    ├── FlowAnimator.update()
+    ├── ChartRenderer.draw()
+    └── UI.updateHUD()
+```
+
+### Simulation State Machine
+
+```
+          start()
+IDLE ──────────────→ RUNNING
+  ↑                      │ alarm
+  └──────── stop() ───────┘
+                     ALARM
+              (deadhead > 5 s → OVERLOAD)
+
+Pump: STOPPED → RAMPING (0–2 s) → RUNNING → OVERLOAD
+```
+
+### Adding a New Component
+
+```javascript
+// 1. components/myelem.js
+import { ComponentBase, registerComponentType } from './base.js';
+
+class MyElem extends ComponentBase {
+  constructor() { super('myelem', 'default'); }
+
+  static get CONSTRAINTS() {
+    return { length_m: { min: 0.5, max: 200, step: 0.5, unit: 'm' } };
+  }
+
+  getParams() {
+    return { type: 'myelem', diameter_mm: this.resolve('diameter_mm') };
+  }
+
+  shapeSpec(layout) { /* SVG shape definition */ }
+  renderPropsHTML()  { /* Property panel HTML   */ }
+}
+
+registerComponentType('myelem', 'default', () => new MyElem());
+
+// 2. Add a calc function in simulation/component-calcs.js
+//    and a case in simulation/operating-point.js
+// 3. Add entry to CATALOG_DEF in data/catalogs.js
+// 4. Add import to imports.js (registration order matters)
+```
+
+### Override System
+
+Every component falls back to `SystemConfig` defaults; per-element overrides are supported:
+
+```javascript
+comp.resolve('diameter_mm')           // override value, or SystemConfig default
+comp.override('diameter_mm', 80)      // system-set (propagation)
+comp.override('diameter_mm', 80, true)// user-set (from property panel)
+comp.hasOverride('diameter_mm')       // any override present?
+comp.hasUserOverride('diameter_mm')   // user-set specifically?
+```
+
+Diameter propagation (`propagateDiameterFrom`) skips components where `hasUserOverride('diameter_mm')` is true.
+
+
+---
+
+## Physics Model
+
+The engine models 1D steady flow of a Newtonian fluid through components connected in series.
 
 **Flow calculation** uses the continuity equation. Flow rate (Q) is conserved along the pipeline; velocity updates automatically at diameter changes.
 
@@ -84,7 +227,7 @@ Warnings and critical alarms stop the simulation. Info alarms pass silently.
 
 Runs in parallel with the alarm system — analyses the hydraulic state without stopping the simulation.
 
-**21 rules across 5 categories:**
+**22 rules across 5 categories:**
 
 | Category | Rules |
 |----------|-------|
@@ -107,9 +250,10 @@ Results appear in the **Diagnostics** tab inside the Analysis panel. Clicking a 
 | BEP deviation | ± 20 % | ± 30 % | > ± 30 % |
 | Node pressure | > 0.5 bar | 0 – 0.5 bar | < 0 bar |
 
+
 ---
 
-## For Users
+## Using It
 
 ### Building a Pipeline
 
@@ -153,113 +297,6 @@ Toggle between **SI** and **Imperial** with the units button in the top bar. All
 - **Import JSON** — loads a previously exported pipeline
 - Projects are also auto-saved to browser localStorage per tab
 
----
-
-## For Developers
-
-### Stack
-
-- **Vanilla JS (ES Modules)** — no framework, no bundler, no build step
-- **SVG** — pipeline canvas, component geometry, layer system
-- **Canvas 2D** — chart rendering, flow particle animation
-- **requestAnimationFrame** — particle animation loop
-- **setInterval (100 ms)** — simulation tick loop
-
-### Architecture (simplified)
-
-```
-main.js
-├── state/
-│   ├── pipeline-store.js     — component CRUD, layout, diameter propagation
-│   └── system-config.js      — global defaults, override system
-├── components/               — pump, pipe, elbow, transition, valve, prv
-├── simulation/
-│   └── simulation-engine.js  — state machine, tick loop, H-Q bisection
-├── diagnostics/
-│   ├── diagnostic-rules.js   — 21 rule objects
-│   ├── diagnostic-engine.js  — throttled evaluate(), observer pattern
-│   └── diagnostic-panel.js   — runtime DOM patch into Analysis panel
-├── renderer/
-│   ├── svg-renderer.js       — layout calculation, SVG drawing, layer system
-│   ├── chart-renderer.js     — dual-panel Canvas 2D chart
-│   ├── flow-animator.js      — continuous particle system, Bézier elbows
-│   └── tooltip-manager.js    — hover data, NaN-safe formatting
-└── data/
-    ├── catalogs.js           — component catalog, DN list, materials
-    ├── fluid-model.js        — empirical fluid models (water, EG50)
-    └── unit-system.js        — metric / imperial display conversion
-```
-
-### Data Flow
-
-```
-User interaction
-    ↓
-PipelineStore  →  SVGRenderer · FlowAnimator · DiagnosticEngine (config rules)
-
-SimulationEngine._tick()  [every 100 ms]
-    ↓
-DiagnosticEngine.evaluate(snapshot)   ← physics + pump rules
-    ↓  onTick(snapshot)
-    ├── FlowAnimator.update()
-    ├── ChartRenderer.draw()
-    └── UI.updateHUD()
-```
-
-### Simulation State Machine
-
-```
-          start()
-IDLE ──────────────→ RUNNING
-  ↑                      │ alarm
-  └──────── stop() ───────┘
-                     ALARM
-              (deadhead > 5 s → OVERLOAD)
-
-Pump: STOPPED → RAMPING (0–2 s) → RUNNING → OVERLOAD
-```
-
-### Adding a New Component
-
-```javascript
-// 1. components/myelem.js
-import { ComponentBase, registerComponentType } from './base.js';
-
-class MyElem extends ComponentBase {
-  constructor() { super('myelem', 'default'); }
-
-  static get CONSTRAINTS() {
-    return { length_m: { min: 0.5, max: 200, step: 0.5, unit: 'm' } };
-  }
-
-  getParams() {
-    return { type: 'myelem', diameter_mm: this.resolve('diameter_mm') };
-  }
-
-  shapeSpec(layout) { /* SVG shape definition */ }
-  renderPropsHTML()  { /* Property panel HTML   */ }
-}
-
-registerComponentType('myelem', 'default', () => new MyElem());
-
-// 2. Add case to SimulationEngine._tick() switch
-// 3. Add entry to CATALOG_DEF in data/catalogs.js
-// 4. Add import to imports.js (registration order matters)
-```
-
-### Override System
-
-Every component falls back to `SystemConfig` defaults; per-element overrides are supported:
-
-```javascript
-comp.resolve('diameter_mm')           // override value, or SystemConfig default
-comp.override('diameter_mm', 80)      // system-set (propagation)
-comp.override('diameter_mm', 80, true)// user-set (from property panel)
-comp.hasOverride('diameter_mm')       // any override present?
-comp.hasUserOverride('diameter_mm')   // user-set specifically?
-```
-
-Diameter propagation (`propagateDiameterFrom`) skips components where `hasUserOverride('diameter_mm')` is true.
 
 ---
 
