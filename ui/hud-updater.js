@@ -160,7 +160,7 @@ export function createHudUpdater({ DOM, Units, pipelineStore }) {
 
 			_prvPInEls.forEach(el => {
 				el.textContent = isFinite(n.P_in)
-					? Units.pressure(n.P_in / 1e5)
+					? Units.gauge(n.P_in)
 					: '—';
 			});
 		});

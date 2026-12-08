@@ -327,7 +327,7 @@ const UI = {
 		};
 
 		_setLive('prv_status', node.prvState === 'active' ? 'Active ▼' : 'Inactive');
-		_setLive('prv_p_in',   isFinite(node.P_in) ? Units.pressure(node.P_in) : '—');
+		_setLive('prv_p_in',   isFinite(node.P_in) ? Units.gauge(node.P_in) : '—');
 		_setLive('prv_K',      isFinite(node.K) && node.K > 0 ? node.K.toFixed(1) : '0.0');
 
 	},

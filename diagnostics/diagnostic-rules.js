@@ -126,7 +126,7 @@ const NEGATIVE_PRESSURE = {
 			'NEGATIVE_PRESSURE', 'physics', 'critical',
 			comp.id, comp.name,
 			'Negative outlet pressure detected',
-			`Outlet pressure ${(P / 100000).toFixed(3)} bar at ${comp.name}. Cavitation and system damage risk.`,
+			`Outlet pressure ${(P / 100000).toFixed(3)} bar(a) at ${comp.name}. Cavitation and system damage risk.`,
 			'Increase pump head, reduce system resistance, or raise suction pressure.',
 			P, 'Pa', 0
 		);
@@ -276,7 +276,7 @@ const FLASH_RISK = {
 			'FLASH_RISK', 'system', 'critical',
 			null, null,
 			'Flash / cavitation risk — pressure below 0.5 bar',
-			`Minimum system pressure ${(minP / 100000).toFixed(3)} bar is below the 0.5 bar flash risk threshold. Liquid may vaporise.`,
+			`Minimum system pressure ${(minP / 100000).toFixed(3)} bar(a) is below the 0.5 bar flash risk threshold. Liquid may vaporise.`,
 			'Increase system backpressure or reduce resistance upstream of the low-pressure point.',
 			minP, 'Pa', THRESHOLD_PA
 		);

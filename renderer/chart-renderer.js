@@ -35,7 +35,7 @@ const TYPE_TOKEN = {
 // Metrik tanımları
 const METRICS = {
 	dP:       { label: 'ΔP',       unit: 'bar' },
-	pressure: { label: 'Pressure', unit: 'bar' },
+	pressure: { label: 'Pressure', unit: 'bar(g)' },
 	velocity: { label: 'Velocity', unit: 'm/s' },
 	flow:     { label: 'Flow',     unit: 'L/min' },
 };
@@ -488,7 +488,7 @@ export class ChartRenderer {
 			case 'dP':
 				return Units.pressureVal((node.dP_major ?? 0) + (node.dP_minor ?? 0));
 			case 'pressure':
-				return Units.pressureVal(node.P_out ?? 0);
+				return Units.gaugeVal(node.P_out ?? 0);
 			case 'velocity':
 				return Units.velocityVal(node.v ?? 0);
 			case 'flow': {
@@ -502,8 +502,8 @@ export class ChartRenderer {
 
 	_metricUnit(metric) {
 		switch (metric) {
-			case 'dP':
-			case 'pressure': return Units.isMetric ? 'bar' : 'psi';
+			case 'dP':       return Units.isMetric ? 'bar' : 'psi';
+			case 'pressure': return Units.isMetric ? 'bar(g)' : 'psig';
 			case 'velocity': return Units.isMetric ? 'm/s' : 'ft/s';
 			case 'flow':     return Units.isMetric ? 'L/min' : 'GPM';
 			default:         return '';

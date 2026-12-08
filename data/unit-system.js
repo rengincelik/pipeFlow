@@ -7,6 +7,8 @@
 // engine, store, hesaplar hiç değişmez.
 // ═══════════════════════════════════════════════════════════
 
+import { P_ATM } from '../simulation/engine-constants.js';
+
 // Dönüşüm katsayıları
 const CONV = {
 	bar_to_psi:   14.5038,
@@ -47,6 +49,17 @@ class UnitSystemClass {
 		}
 		const d = decimals ?? 2;
 		return `${(bar * CONV.bar_to_psi).toFixed(d)} psi`;
+	}
+
+	/**
+	 * Mutlak basınç (Pa) → gösterge basıncı string'i: "x bar(g)" veya "x psig".
+	 * Motor mutlak basınçla çalışır; kullanıcıya gösterilen hat basınçları gauge'dur.
+	 * Basınç FARKLARI (ΔP) için pressure() kullanılmaya devam eder.
+	 */
+	gauge(Pa_abs, decimals) {
+		const bar = (Pa_abs - P_ATM) / 1e5;
+		if (this.isMetric) return `${bar.toFixed(decimals ?? 3)} bar(g)`;
+		return `${(bar * CONV.bar_to_psi).toFixed(decimals ?? 2)} psig`;
 	}
 
 	/** m/s → m/s veya ft/s */
@@ -101,7 +114,7 @@ class UnitSystemClass {
 
 	// ── Eksen label'ları (grafik için) ───────────────────────
 
-	pressureLabel() { return this.isMetric ? 'Pressure (bar)' : 'Pressure (psi)'; }
+	pressureLabel() { return this.isMetric ? 'Pressure (bar g)' : 'Pressure (psig)'; }
 	velocityLabel() { return this.isMetric ? 'Velocity (m/s)' : 'Velocity (ft/s)'; }
 	flowLabel()     { return this.isMetric ? 'Flow (L/min)'   : 'Flow (GPM)'; }
 
@@ -115,6 +128,9 @@ class UnitSystemClass {
 		const bar = Pa / 1e5;
 		return this.isMetric ? bar : bar * CONV.bar_to_psi;
 	}
+
+	/** Mutlak Pa → gösterge basıncı, bar(g) (metric) veya psig (imperial) */
+	gaugeVal(Pa_abs) { return this.pressureVal(Pa_abs - P_ATM); }
 
 	/** m/s → m/s (metric) veya ft/s (imperial) */
 	velocityVal(ms)   { return this.isMetric ? ms  : ms  * CONV.ms_to_fts;  }

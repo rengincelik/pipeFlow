@@ -97,8 +97,8 @@ export class TooltipManager {
 		}
 
 		// ── Formatlı değerler ──────────────────────────────────
-		const P_in  = this._fmt(node.P_in,      v => Units.pressure(v / 1e5));
-		const P_out = this._fmt(node.P_out,     v => Units.pressure(v / 1e5));
+		const P_in  = this._fmt(node.P_in,      v => Units.gauge(v));
+		const P_out = this._fmt(node.P_out,     v => Units.gauge(v));
 		const vel   = this._fmt(node.v,         v => Units.velocity(v));
 		const Q     = this._fmt(snapshot.Q_m3s, v => Units.flow(v * 1000 * 60));
 		const Re    = this._fmt(node.Re,        v => Math.round(v).toLocaleString());
