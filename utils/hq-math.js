@@ -28,10 +28,13 @@ export function fitHQCurve(H_shutoff, Q_nom, H_nom, Q_max) {
 }
 
 /**
- * Evaluates the H-Q polynomial at a given Q.
+ * Evaluates the H-Q polynomial at a given Q and relative speed s = n/n_nom.
+ * Affinity laws (Q ∝ n, H ∝ n²) applied to H = a0 + a1·Q + a2·Q² give:
+ *   H(Q, s) = a0·s² + a1·s·Q + a2·Q²
+ * s = 1 reproduces the nominal curve.
  * Never returns negative head — physically invalid.
  */
-export function evalHQ(coeffs, Q) {
-	const H = coeffs.a0 + coeffs.a1 * Q + coeffs.a2 * Q * Q;
+export function evalHQ(coeffs, Q, s = 1) {
+	const H = coeffs.a0 * s * s + coeffs.a1 * s * Q + coeffs.a2 * Q * Q;
 	return Math.max(0, H);
 }

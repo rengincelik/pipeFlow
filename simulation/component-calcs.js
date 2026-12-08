@@ -19,11 +19,11 @@ import { NodeState } from './engine-constants.js';
  * @param {object} params   — { hq_coeffs, efficiency, diameter_mm }
  * @param {number} P_in     — giriş basıncı (Pa)
  * @param {number} Q_m3s    — debi (m³/s)
- * @param {number} rampF    — ramp faktörü [0–1]
+ * @param {number} rampF    — ramp faktörü [0–1] = bağıl devir n/n_nom (benzerlik yasaları)
  * @returns {object} node result
  */
 export function calcPump(params, P_in, Q_m3s, rampF) {
-	const H_actual = evalHQ(params.hq_coeffs, Q_m3s) * rampF;
+	const H_actual = evalHQ(params.hq_coeffs, Q_m3s, rampF);
 	const P_out    = P_in + params.fluid.rho * GRAVITY * H_actual;
 	const v        = velocity(Q_m3s, params.diameter_mm);
 	const eta      = Math.max(0.01, params.efficiency);
