@@ -4,6 +4,10 @@
 import { ComponentBase, registerComponentType } from './base.js';
 import { Units }                                from '../data/unit-system.js';
 import { P_ATM }                                from '../simulation/engine-constants.js';
+import { frictionFactorFullyRough }             from '../simulation/fluid-mechanics.js';
+
+// Tam açık PRV gövde kaybı: glob tipi gövde, Crane TP-410 → K = 340·f_t
+const PRV_OPEN_LEQ_D = 340;
 
 // -- Boyut sabitleri --
 const BODY_W   = 54;
@@ -40,6 +44,7 @@ export class PRVComponent extends ComponentBase {
 			diameter_mm: this.resolve('diameter_mm'),
 			// P_set_bar gösterge (gauge) basıncıdır; motor mutlak basınçla çalışır.
 			P_set_Pa:    P_ATM + this.P_set_bar * 1e5,
+			K_open:      PRV_OPEN_LEQ_D * frictionFactorFullyRough(this.resolve('diameter_mm')),
 		};
 	}
 

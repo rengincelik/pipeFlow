@@ -182,8 +182,9 @@ export function calcValve(params, P_in, Q_m3s, fluid) {
  * K_override = null → calcPRV kendi K'sını hesaplar (ilk pass).
  * K_override = sayı → operating-point iterasyonundan gelir.
  *
- * P_in > P_set → aktif (throttle). P_in ≤ P_set → tam açık (K=0).
- * @param {object} params     — { diameter_mm, P_set_Pa }
+ * Gerekli K = (P_in − P_set) / (½ρv²). Valf tam açıkken bile gövde kaybı vardır (K_open),
+ * bu yüzden K = max(K_gerekli, K_open). K_gerekli > K_open → aktif (kısıyor).
+ * @param {object} params     — { diameter_mm, P_set_Pa, K_open }
  * @param {number} P_in
  * @param {number} Q_m3s
  * @param {object} fluid
@@ -195,13 +196,16 @@ export function calcPRV(params, P_in, Q_m3s, fluid, K_override = null) {
 	const Re    = reynolds(v, D, fluid.rho, fluid.mu);
 	const P_set = params.P_set_Pa;
 
-	const active = P_in > P_set;
-	let K = 0;
+	const K_open = params.K_open ?? 0;
+	let K;
 	if (K_override !== null) {
-		K = K_override;
-	} else if (active && v > PRV_V_MIN) {
-		K = (P_in - P_set) / (0.5 * fluid.rho * v * v);
+		K = Math.max(K_override, K_open);
+	} else if (P_in > P_set && v > PRV_V_MIN) {
+		K = Math.max((P_in - P_set) / (0.5 * fluid.rho * v * v), K_open);
+	} else {
+		K = K_open;
 	}
+	const active = P_in > P_set && K > K_open * (1 + 1e-6) + 1e-9;
 
 	const dP_prv = 0.5 * fluid.rho * v * v * K;
 	const P_out  = Math.max(0, P_in - dP_prv);

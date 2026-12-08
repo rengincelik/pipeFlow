@@ -3,8 +3,15 @@
 import { MAX_ITER_CW, CW_TOL } from './engine-constants.js';
 
 // <editor-fold desc="Pipe flow">
+const RE_LAM  = 2300;
+const RE_TURB = 4000;
+
 /**
- * Colebrook-White iterasyonu (Newton). Re < 2300 → laminar (64/Re).
+ * Darcy sürtünme faktörü.
+ *   Re < 2300         → laminar, 64/Re
+ *   2300 ≤ Re < 4000  → geçiş bölgesi: laminar(2300) ile Colebrook(4000) arasında
+ *                       lineer interpolasyon (f(Re) sürekli kalır, bisection sıçramaz)
+ *   Re ≥ 4000         → Colebrook-White (sabit nokta iterasyonu)
  * @param {number} Re   Reynolds sayısı
  * @param {number} eps  Pürüzlülük (mm) — roughness
  * @param {number} D    Çap (mm)
@@ -12,7 +19,16 @@ import { MAX_ITER_CW, CW_TOL } from './engine-constants.js';
  */
 export function frictionFactor(Re, eps, D) {
 	if (Re < 1e-9) return 0;
-	if (Re < 2300)  return 64 / Re;
+	if (Re < RE_LAM) return 64 / Re;
+	if (Re < RE_TURB) {
+		const f_lam  = 64 / RE_LAM;
+		const f_turb = colebrook(RE_TURB, eps, D);
+		return f_lam + (Re - RE_LAM) / (RE_TURB - RE_LAM) * (f_turb - f_lam);
+	}
+	return colebrook(Re, eps, D);
+}
+
+function colebrook(Re, eps, D) {
 	const r = (eps / D) / 3.7;
 	let f = 0.02;
 	for (let i = 0; i < MAX_ITER_CW; i++) {
@@ -21,6 +37,17 @@ export function frictionFactor(Re, eps, D) {
 		f = f_new;
 	}
 	return f;
+}
+
+/**
+ * Tam türbülanslı sürtünme faktörü f_t (von Kármán, Crane TP-410):
+ *   f_t = 0.25 / [log10(3.7·D/ε)]²
+ * Crane K = f_t·(L/D)_eq tabloları ticari çelik içindir; bu yüzden ε alttan 0.045 mm ile sınırlı.
+ */
+export function frictionFactorFullyRough(D_mm, eps_mm = 0.045) {
+	if (!(D_mm > 0)) return 0;
+	const eps_eff = Math.max(eps_mm ?? 0.045, 0.045);
+	return 0.25 / Math.pow(Math.log10((3.7 * D_mm) / eps_eff), 2);
 }
 // </editor-fold>
 

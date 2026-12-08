@@ -2,6 +2,7 @@
 
 import { ComponentBase, registerComponentType, DIR_VEC } from './base.js';
 import { Units } from '../data/unit-system.js';
+import { frictionFactorFullyRough } from '../simulation/fluid-mechanics.js';
 
 const ARM = 27;
 
@@ -20,18 +21,8 @@ export const ELBOW_CATALOG = {
 
 function calculateK(type, diameter_mm, eps_mm) {
 	const config = ELBOW_CATALOG[type] ?? ELBOW_CATALOG['std_90'];
-	const D = diameter_mm / 1000;
-	const eps = eps_mm / 1000;
-
-	if (!D || D <= 0) return 0;
-
-	// f_t: tam türbülanslı sürtünme faktörü (von Kármán, Crane TP-410):
-	//   1/√f_t = 2·log10(3.7·D/ε)  →  f_t = 0.25 / [log10(3.7·D/ε)]²
-	// Çok pürüzsüz borularda (PVC, bakır) D/ε çok büyür ve f_t aşırı küçülür;
-	// Crane tabloları ticari çelik içindir, bu yüzden ε'u 0.045 mm ile alttan sınırlıyoruz.
-	const eps_eff = Math.max(eps, 0.045 / 1000);
-	const f_t = 0.25 / Math.pow(Math.log10((3.7 * D) / eps_eff), 2);
-	return f_t * config.leq_d;
+	if (!diameter_mm || diameter_mm <= 0) return 0;
+	return frictionFactorFullyRough(diameter_mm, eps_mm) * config.leq_d;
 }
 export class ElbowComponent extends ComponentBase {
 

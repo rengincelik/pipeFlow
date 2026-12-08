@@ -217,14 +217,16 @@ export function resolveOperatingPoint(components, pumpParams, rampF, fluid, Q_pr
 			for (const prv of prvComps) {
 				const node  = iterNodes.find(n => n.id === prv.id);
 				const P_in  = node?.P_in  ?? 0;
-				const P_set = prv.getParams().P_set_Pa;
+				const prvP  = prv.getParams();
+				const P_set = prvP.P_set_Pa;
+				const K_open = prvP.K_open ?? 0;
 				const v     = node?.v     ?? 0;
 				const rho   = fluid.rho;
 
 				const dP_excess = P_in - P_set;
-				let K_new = 0;
+				let K_new = K_open;
 				if (dP_excess > 0 && v > PRV_V_MIN) {
-					K_new = Math.min(dP_excess / (0.5 * rho * v * v), PRV_K_MAX);
+					K_new = Math.min(Math.max(dP_excess / (0.5 * rho * v * v), K_open), PRV_K_MAX);
 				}
 
 				const K_old           = prvOverrides[prv.id] ?? 0;
