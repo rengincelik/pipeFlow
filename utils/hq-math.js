@@ -13,16 +13,27 @@
  */
 export function fitHQCurve(H_shutoff, Q_nom, H_nom, Q_max) {
 	const a0   = H_shutoff;
+
+	// Geçersiz/tutarsız girişte üç noktadan geçen eğri anlamsızdır (düz ya da dışbükey eğri,
+	// Q ölçeği yok). Bu durumda (0, H_shutoff) ve (Q_max, 0) noktalarından geçen basit
+	// parabole düş ve bunu işaretle — UI uyarı gösterir.
+	const fallback = (reason) => ({
+		a0, a1: 0, a2: Q_max > 0 ? -a0 / (Q_max * Q_max) : -a0 / 1e-4, fallback: reason,
+	});
+	if (!(a0 > 0 && Q_max > 0))                return fallback('Shutoff head and max flow must be > 0');
+	if (!(Q_nom > 0 && Q_nom < Q_max))         return fallback('Nominal flow must be between 0 and max flow');
+	if (!(H_nom > 0 && H_nom < a0))            return fallback('Nominal head must be between 0 and shutoff head');
+
 	const rhs1 = H_nom - a0;
 	const rhs2 = -a0;
+	// Q_nom < Q_max garanti → det = Q_nom·Q_max·(Q_max − Q_nom) > 0 (mutlak eşik gerekmez)
 	const det  = Q_nom * Q_max * Q_max - Q_max * Q_nom * Q_nom;
-
-	if (Math.abs(det) < 1e-12) {
-		return { a0: H_shutoff, a1: 0, a2: 0 };
-	}
 
 	const a1 = (rhs1 * Q_max * Q_max - rhs2 * Q_nom * Q_nom) / det;
 	const a2 = (Q_nom * rhs2 - Q_max * rhs1) / det;
+
+	// Santrifüj pompa eğrisi içbükeydir (a2 < 0). Nominal nokta çok düşükse fit dışbükey çıkar.
+	if (!(a2 < 0)) return fallback('Nominal head is too low for a centrifugal curve');
 
 	return { a0, a1, a2 };
 }

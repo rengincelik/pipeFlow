@@ -139,7 +139,7 @@ const VALVE_NEARLY_CLOSED = {
 	category: 'physics',
 	requiresSnapshot: true,
 	evaluate(comp, _snapshot, _allComps, node) {
-		if (comp.type !== 'valve') return null;
+		if (comp.type !== 'valve' || comp.subtype === 'prv' || comp.subtype === 'check') return null;
 		const opening = comp.resolve('opening_pct') ?? 100;
 		const openingFrac = opening / 100;
 		if (openingFrac >= 0.15) return null;
@@ -218,8 +218,8 @@ const CONSECUTIVE_GLOBE_VALVES = {
 		for (let i = 0; i < allComps.length - 1; i++) {
 			const a = allComps[i];
 			const b = allComps[i + 1];
-			if (a.type === 'valve' && a.resolve('subtype') === 'globe' &&
-				b.type === 'valve' && b.resolve('subtype') === 'globe') {
+			if (a.type === 'valve' && a.subtype === 'globe' &&
+				b.type === 'valve' && b.subtype === 'globe') {
 				return result(
 					'CONSECUTIVE_GLOBE_VALVES', 'system', 'warning',
 					null, null,
@@ -510,10 +510,10 @@ const SUGGEST_CONTROL_VALVE = {
 	evaluateAdvice(pass1Results, allComps) {
 		const suggestions = [];
 		for (const comp of allComps) {
-			if (comp.type !== 'valve') continue;
+			if (comp.type !== 'valve' || comp.subtype === 'prv' || comp.subtype === 'check') continue;
 			const opening = comp.resolve('opening_pct') ?? 100;
 			if (opening >= 20) continue;
-			const subtype = comp.resolve('subtype') ?? '';
+			const subtype = comp.subtype ?? '';
 			if (subtype === 'globe') continue;
 			suggestions.push(result(
 				'SUGGEST_CONTROL_VALVE', 'advice', 'info',

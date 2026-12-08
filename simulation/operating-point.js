@@ -48,7 +48,22 @@ export function evaluateSystem(components, pumpParams, Q_m3s, rampF, fluid, prvO
 	for (let i = 0; i < components.length; i++) {
 		const comp   = components[i];
 		const params = { ...comp.getSafeParams(), fluid };
+		const P_node_in = P_current;
 		let result;
+
+		// Geçiş elemanı olmadan çap değişiyorsa (kullanıcı çapı elle değiştirdi) bağlantı
+		// noktasında ani genişleme/daralma vardır: kaybı ve hız değişimini (Bernoulli) uygula.
+		let dP_junction = 0;
+		const D_in_comp = comp.type === 'transition' ? params.d_in_mm : params.diameter_mm;
+		if (!isBlocked && i > 0 && Q_m3s > 0 && D_current > 0 && D_in_comp > 0
+			&& Math.abs(D_in_comp - D_current) > 0.5) {
+			const j = calcTransition(
+				{ d_in_mm: D_current, d_out_mm: D_in_comp, cone_angle_deg: 180 },
+				P_current, Q_m3s, fluid,
+			);
+			dP_junction = j.dP_minor;
+			P_current   = j.P_out;
+		}
 
 		if (isBlocked) {
 			result = {
@@ -97,11 +112,12 @@ export function evaluateSystem(components, pumpParams, Q_m3s, rampF, fluid, prvO
 			type:             comp.type,
 			subtype:          comp.subtype,
 			name:             comp.name,
-			P_in:             P_current,
+			P_in:             P_node_in,
 			P_out:            result.P_out,
 			dP_major:         result.dP_major  ?? 0,
-			dP_minor:         result.dP_minor  ?? 0,
-			dP_total:         (result.dP_major ?? 0) + (result.dP_minor ?? 0),
+			dP_minor:         (result.dP_minor ?? 0) + dP_junction,
+			dP_junction,
+			dP_total:         (result.dP_major ?? 0) + (result.dP_minor ?? 0) + dP_junction,
 			v:                result.v,
 			Re:               result.Re,
 			f:                result.f,

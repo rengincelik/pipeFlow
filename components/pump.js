@@ -110,6 +110,11 @@ export class PumpComponent extends ComponentBase {
 			this.row('Max Flow',
 				this.input('Q_max_lps', Q_max_lps), 'L/s'),
 
+			// Tutarsız H-Q girişi → motor basit parabol kullanıyor; kullanıcıyı uyar
+			this.hq_coeffs.fallback
+				? `<div class="prop-hq-warning" style="color:#f0a030;font-size:11px;padding:4px 0">⚠ ${this.hq_coeffs.fallback} — using a simple parabola through shutoff head and max flow.</div>`
+				: '',
+
 			// Slider: görüntüde 0–100, data-prop="efficiency", oninput'ta /100 yapılır (main.js)
 			// base.js'teki slider() CONSTRAINTS'ten min/max okur — ham değer min:0.1 max:1
 			// Bu yüzden slider'a explicit min/max/step veriyoruz: 10–100, step 1
