@@ -101,10 +101,12 @@ export function calcElbow(params, P_in, Q_m3s, fluid) {
 
 // <editor-fold desc="calcTransition">
 /**
- * Redüktör / genleşme: Borda-Carnot.
- * subtype === 'expander' → sudden expansion loss
- * subtype === 'reducer'  → contraction loss
- * @param {object} params  — { d_in_mm, d_out_mm, subtype }
+ * Redüktör / genişletici: Crane TP-410 konik geçiş korelasyonları.
+ * β = d_küçük / d_büyük, θ = toplam koni açısı. K küçük çaptaki hıza göre.
+ *   Genişleme  θ ≤ 45°: K = 2.6·sin(θ/2)·(1−β²)²     θ > 45°: K = (1−β²)²  (Borda-Carnot)
+ *   Daralma    θ ≤ 45°: K = 0.8·sin(θ/2)·(1−β²)      θ > 45°: K = 0.5·(1−β²)·√sin(θ/2)
+ * θ = 180° ani geçişe karşılık gelir.
+ * @param {object} params  — { d_in_mm, d_out_mm, subtype, cone_angle_deg }
  */
 export function calcTransition(params, P_in, Q_m3s, fluid) {
 	const D_in  = params.d_in_mm;
@@ -112,16 +114,22 @@ export function calcTransition(params, P_in, Q_m3s, fluid) {
 	const v_in  = velocity(Q_m3s, D_in);
 	const v_out = velocity(Q_m3s, D_out);
 
-	let dP_minor;
-	if (params.subtype === 'expander') {
-		// Borda-Carnot sudden expansion
-		dP_minor = 0.5 * fluid.rho * Math.pow(v_in - v_out, 2);
+	const theta_deg = Math.min(180, Math.max(1, params.cone_angle_deg ?? 180));
+	const sinHalf   = Math.sin((theta_deg * Math.PI / 180) / 2);
+	const d_small   = Math.min(D_in, D_out);
+	const d_large   = Math.max(D_in, D_out);
+	const b2        = (d_small / d_large) ** 2;           // β²
+	const v_small   = Math.max(v_in, v_out);
+
+	let K;
+	if (D_out >= D_in) {
+		// Genişleme
+		K = theta_deg <= 45 ? 2.6 * sinHalf * (1 - b2) ** 2 : (1 - b2) ** 2;
 	} else {
-		// Kontraksiyon
-		const ratio = (D_out / D_in) ** 2;
-		const K_c   = 0.5 * (1 - ratio);
-		dP_minor    = minorLoss(K_c, v_out, fluid.rho);
+		// Daralma
+		K = theta_deg <= 45 ? 0.8 * sinHalf * (1 - b2) : 0.5 * (1 - b2) * Math.sqrt(sinHalf);
 	}
+	const dP_minor = minorLoss(K, v_small, fluid.rho);
 
 	const dP_bernoulli = 0.5 * fluid.rho * (v_in * v_in - v_out * v_out);
 	const P_out        = P_in + dP_bernoulli - dP_minor;
@@ -132,7 +140,7 @@ export function calcTransition(params, P_in, Q_m3s, fluid) {
 		D_out_mm: D_out,
 		dP_major: 0,
 		dP_minor,
-		v: v_out, v_in, Re,
+		v: v_out, v_in, Re, K,
 		negativePressure: P_out < 0,
 		nodeState: NodeState.FLOWING,
 	};

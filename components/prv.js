@@ -3,6 +3,7 @@
 
 import { ComponentBase, registerComponentType } from './base.js';
 import { Units }                                from '../data/unit-system.js';
+import { P_ATM }                                from '../simulation/engine-constants.js';
 
 // -- Boyut sabitleri --
 const BODY_W   = 54;
@@ -37,7 +38,8 @@ export class PRVComponent extends ComponentBase {
 			type:        'valve',
 			subtype:     'prv',
 			diameter_mm: this.resolve('diameter_mm'),
-			P_set_Pa:    this.P_set_bar * 1e5,
+			// P_set_bar gösterge (gauge) basıncıdır; motor mutlak basınçla çalışır.
+			P_set_Pa:    P_ATM + this.P_set_bar * 1e5,
 		};
 	}
 
@@ -94,7 +96,7 @@ export class PRVComponent extends ComponentBase {
 				this.hint(dVal, v => Units.diameter(v)), 'mm'),
 			this.row('Set Pressure',
 				this.input('P_set_bar', psetVal) +
-				this.hint(psetVal, () => `${(psetVal * 14.504).toFixed(1)} psi`), 'bar'),
+				this.hint(psetVal, () => `${(psetVal * 14.504).toFixed(1)} psig`), 'bar(g)'),
 			this.row('Status',
 				`<span class="prop-value" data-live="prv_status">—</span>`),
 			this.row('Inlet P',

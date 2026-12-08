@@ -188,7 +188,7 @@ const LOW_PRESSURE_HEADROOM = {
 		if (!snapshot?.nodes?.length) return null;
 		const pump = allComps[0];
 		if (!pump) return null;
-		const shutoffHead_m = pump.resolve('head_m') * 1.2;
+		const shutoffHead_m = pump.resolve('H_shutoff_m') ?? pump.resolve('head_m') * 1.2;
 		const shutoffPa = shutoffHead_m * (snapshot.fluid?.rho ?? 1000) * 9.81;
 
 		// B1: dP_Pa → dP_total
@@ -380,7 +380,7 @@ const NEAR_SHUTOFF = {
 	evaluate(comp, snapshot, _allComps, node) {
 		if (comp.type !== 'pump') return null;
 		const H_op = node?.H_actual ?? snapshot?.H_actual;  // B1: H_m → H_actual
-		const H_shutoff = comp.resolve('head_m') * 1.2;
+		const H_shutoff = comp.resolve('H_shutoff_m') ?? comp.resolve('head_m') * 1.2;
 		if (!isFinite(H_op) || !isFinite(H_shutoff) || H_shutoff <= 0) return null;
 		const ratio = H_op / H_shutoff;
 		if (ratio <= 0.90) return null;
@@ -454,7 +454,7 @@ const STEEP_TRANSITION = {
 		if (comp.type !== 'transition') return null;
 		const d_in  = comp.resolve('d_in_mm');
 		const d_out = comp.resolve('d_out_mm');
-		const L_m   = comp.resolve('length_m');
+		const L_m   = comp.length_m;   // geçişin kendi geometrik uzunluğu (getter), SystemConfig'teki boru boyu değil
 		if (!isFinite(d_in) || !isFinite(d_out) || !isFinite(L_m) || L_m <= 0) return null;
 		const angle = Math.atan(Math.abs(d_out - d_in) / (2 * L_m * 1000)) * (180 / Math.PI);
 		if (angle <= 15) return null;

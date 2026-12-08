@@ -7,7 +7,7 @@ export const FLUID_DATA = [
 		range: { min: 0, max: 150 },
 		coeffs: {
 			rho: [999.84, 0.067, -0.0089, 0.000035],
-			mu_vogel: [0.0241, 514.4, 133.5],
+			mu_vogel: [0.028944, 510.12, 123.71], // fit: IAPWS-tabulated water, 0–100 °C, max err 0.5%
 			cp: [4.18, 0.0001]
 		}
 	},
@@ -17,7 +17,7 @@ export const FLUID_DATA = [
 		range: { min: -30, max: 120 },
 		coeffs: {
 			rho: [1085.1, -0.523, -0.0018],
-			mu_vogel: [0.0125, 1205.5, 155.2],
+			mu_vogel: [0.039133, 579.11, 109.17], // fit: 50 vol% EG, −18–93 °C (Engineering ToolBox), max err 2.4%
 			cp: [3.3, 0.005]
 		}
 	},
@@ -27,7 +27,7 @@ export const FLUID_DATA = [
 		range: { min: 0, max: 100 },
 		coeffs: {
 			rho: [1273.3, -0.612, 0],
-			mu_vogel: [0.0012, 2450.5, 120.2],
+			mu_vogel: [0.0088448, 1555.2, 109.9], // fit: pure glycerol, 0–100 °C (Segur & Oberstar 1951), max err 4.3%
 			cp: [2.26, 0.0055]
 		}
 	},
@@ -37,7 +37,7 @@ export const FLUID_DATA = [
 		range: { min: 0, max: 120 },
 		coeffs: {
 			rho: [895.2, -0.63, 0],
-			mu_vogel: [0.035, 1450.0, 110.0],
+			mu_vogel: [0.038479, 1145.2, 111.25], // fit: SAE 30 monograde, 0–100 °C (Anton Paar), max err 1.1%
 			cp: [1.8, 0.004]
 		}
 	}

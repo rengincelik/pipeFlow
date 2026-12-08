@@ -18,7 +18,7 @@ const FALLBACKS = {
   efficiency:   0.75,
   d_in_mm:      50.0,
   d_out_mm:     25.0,
-  P_set_Pa:     100_000, // 1 bar
+  P_set_Pa:     201_325, // 1 bar(g) = P_ATM + 1e5 (mutlak)
 };
 
 // ── Pozitif olmak zorunda olan alanlar (0 ve negatif geçersiz) ─────────────

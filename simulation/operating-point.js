@@ -137,8 +137,11 @@ export function evaluateSystem(components, pumpParams, Q_m3s, rampF, fluid, prvO
  * @returns {{ Q_op, converged, iterations, nodes, isBlocked }}
  */
 export function findOperatingPoint(components, pumpParams, rampF, fluid, Q_prev, prvOverrides = {}) {
-	const Q_max = pumpParams.hq_coeffs
-		? Math.sqrt(-pumpParams.hq_coeffs.a0 / (pumpParams.hq_coeffs.a2 || -1e-6))
+	// H(Q) = a0 + a1·Q + a2·Q² = 0 denkleminin pozitif kökü (a2 < 0)
+	const c = pumpParams.hq_coeffs;
+	const a2 = c?.a2 || -1e-6;
+	const Q_max = c
+		? (-(c.a1 ?? 0) - Math.sqrt(Math.max(0, (c.a1 ?? 0) ** 2 - 4 * a2 * c.a0))) / (2 * a2)
 		: (pumpParams.Q_nom ?? 0.01) * 2;
 
 	let Q_lo = 1e-6;

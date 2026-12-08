@@ -174,6 +174,7 @@ export class SimulationEngine {
 			sysState:       this._sysState,
 			Q_m3s:          Q_effective,
 			rampFactor:     rampF,
+			fluid:          { rho: this._fluid.rho, mu: this._fluid.mu },
 			nodes,
 			totalVolume_m3: this._totalVolume_m3,
 			alarms,
