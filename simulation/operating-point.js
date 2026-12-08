@@ -111,7 +111,8 @@ export function evaluateSystem(components, pumpParams, Q_m3s, rampF, fluid, prvO
 			P_shaft:          result.P_shaft,
 			prvState:         result.prvState,
 			nodeState:        result.nodeState,
-			negativePressure: result.negativePressure ?? false,
+			// Kavitasyon: çıkış basıncı akışkanın buhar basıncının altına düştü mü (mutlak)
+			negativePressure: !isBlocked && result.nodeState !== NodeState.DRY && result.P_out < (fluid.p_vap ?? 0),
 			P_set_Pa:         comp.type === 'valve' && comp.subtype === 'prv' ? params.P_set_Pa : undefined,
 		});
 

@@ -174,7 +174,7 @@ export class SimulationEngine {
 			sysState:       this._sysState,
 			Q_m3s:          Q_effective,
 			rampFactor:     rampF,
-			fluid:          { rho: this._fluid.rho, mu: this._fluid.mu },
+			fluid:          { rho: this._fluid.rho, mu: this._fluid.mu, p_vap: this._fluid.p_vap ?? 0 },
 			nodes,
 			totalVolume_m3: this._totalVolume_m3,
 			alarms,
@@ -232,11 +232,11 @@ export class SimulationEngine {
 		}
 
 		nodes.forEach(n => {
-			if (n.P_out < 0) {
+			if (n.negativePressure) {
 				alarms.push({
 					code:    'NEGATIVE_PRESSURE',
 					level:   'warning',
-					message: `Negative pressure at ${n.name || n.type} outlet — cavitation risk`,
+					message: `Pressure below vapour pressure at ${n.name || n.type} outlet — cavitation`,
 					nodeId:  n.id,
 					t:       this._t,
 				});

@@ -118,17 +118,18 @@ const NEGATIVE_PRESSURE = {
 	id: 'NEGATIVE_PRESSURE',
 	category: 'physics',
 	requiresSnapshot: true,
-	evaluate(comp, _snapshot, _allComps, node) {
+	evaluate(comp, snapshot, _allComps, node) {
 		if (!node) return null;
-		const P = node.P_out;                          // B1: P_out_Pa → P_out
-		if (!isFinite(P) || P >= 0) return null;
+		const P     = node.P_out;                      // mutlak, Pa
+		const p_vap = snapshot?.fluid?.p_vap ?? 0;
+		if (!isFinite(P) || P >= p_vap) return null;
 		return result(
 			'NEGATIVE_PRESSURE', 'physics', 'critical',
 			comp.id, comp.name,
-			'Negative outlet pressure detected',
-			`Outlet pressure ${(P / 100000).toFixed(3)} bar(a) at ${comp.name}. Cavitation and system damage risk.`,
+			'Outlet pressure below vapour pressure',
+			`Outlet pressure ${(P / 100000).toFixed(3)} bar(a) at ${comp.name} is below the fluid vapour pressure ${(p_vap / 100000).toFixed(3)} bar(a). Cavitation and system damage risk.`,
 			'Increase pump head, reduce system resistance, or raise suction pressure.',
-			P, 'Pa', 0
+			P, 'Pa', p_vap
 		);
 	}
 };
@@ -265,7 +266,9 @@ const FLASH_RISK = {
 	requiresSnapshot: true,
 	evaluate(snapshot, _allComps) {
 		if (!snapshot?.nodes?.length) return null;
-		const THRESHOLD_PA = 50000; // 0.5 bar abs
+		// Buhar basıncının 0.5 bar üstü güvenlik payı — sıcak akışkanda eşik yükselir
+		const p_vap = snapshot?.fluid?.p_vap ?? 0;
+		const THRESHOLD_PA = p_vap + 50000;
 		let minP = Infinity;
 		for (const n of snapshot.nodes) {
 			// B1: P_out_Pa → P_out
@@ -275,8 +278,8 @@ const FLASH_RISK = {
 		return result(
 			'FLASH_RISK', 'system', 'critical',
 			null, null,
-			'Flash / cavitation risk — pressure below 0.5 bar',
-			`Minimum system pressure ${(minP / 100000).toFixed(3)} bar(a) is below the 0.5 bar flash risk threshold. Liquid may vaporise.`,
+			'Flash / cavitation risk — low margin above vapour pressure',
+			`Minimum system pressure ${(minP / 100000).toFixed(3)} bar(a) is less than 0.5 bar above the vapour pressure (${(p_vap / 100000).toFixed(3)} bar(a)). Liquid may vaporise.`,
 			'Increase system backpressure or reduce resistance upstream of the low-pressure point.',
 			minP, 'Pa', THRESHOLD_PA
 		);

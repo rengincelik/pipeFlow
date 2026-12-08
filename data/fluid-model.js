@@ -1,5 +1,16 @@
 'use strict';
 
+/**
+ * Suyun doymuş buhar basıncı (Pa) — Antoine denklemi (mmHg, °C).
+ *   1–100 °C:   A=8.07131, B=1730.63, C=233.426
+ *   99–374 °C:  A=8.14019, B=1810.94, C=244.485
+ */
+export function waterVaporPressure(T_C) {
+	const [A, B, C] = T_C <= 100 ? [8.07131, 1730.63, 233.426] : [8.14019, 1810.94, 244.485];
+	const P_mmHg = Math.pow(10, A - B / (C + T_C));
+	return P_mmHg * 133.322;
+}
+
 /** Base Fluid Class */
 export class FluidBase {
 	constructor(config) {
@@ -36,9 +47,16 @@ export class EmpiricalFluidModel extends FluidBase {
     const [cA, cB] = this.coeffs.cp;
     const cp = cA + cB * T_C;
 
+    // 4. Buhar basıncı (Pa, mutlak)
+    const pv = this.coeffs.p_vap;
+    const p_vap_Pa = pv?.model === 'water_raoult'
+      ? (pv.x_water ?? 1) * waterVaporPressure(T_C)
+      : 0;
+
     return {
       rho,
       mu_mPas,
+      p_vap_Pa,
       nu_mm2s: (mu_mPas / 1000 / rho) * 1e6,
       cp,
       warnings

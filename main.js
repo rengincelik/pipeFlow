@@ -92,7 +92,7 @@ const DOM = {
 
 const renderer   = new SVGRenderer(DOM.svgCanvas);
 const chart      = new ChartRenderer(DOM.chartCanvas);
-const engine     = new SimulationEngine(pipelineStore, { rho: 1000, mu: 0.001 });
+const engine     = new SimulationEngine(pipelineStore, { rho: 1000, mu: 0.001, p_vap: 2339 });
 
 const diagnosticEngine = new DiagnosticEngine(pipelineStore);
 
@@ -121,7 +121,7 @@ const Actions = {
 		const model   = fluidRegistry.get(fluidId);
 		if (!model) return;
 		const props = model.getProps(tempC);
-		engine.setFluid({ rho: props.rho, mu: props.mu_mPas / 1000 });
+		engine.setFluid({ rho: props.rho, mu: props.mu_mPas / 1000, p_vap: props.p_vap_Pa });
 		UI.updateStatusBar();
 	},
 
