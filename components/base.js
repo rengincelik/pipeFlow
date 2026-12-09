@@ -5,6 +5,7 @@
 import { EventEmitter }    from '../core/event-emitter.js';
 import { OverrideMixin }   from '../core/override-mixin.js';
 import { svgEl, setAttrs } from '../renderer/svg-utils.js';
+import { sanitizeScalar, sanitizeName, DIRECTIONS } from '../utils/sanitize.js';
 import { Units }           from '../data/unit-system.js';
 import { validateParams } from './validation.js';
 
@@ -220,17 +221,28 @@ export class ComponentBase extends EventEmitter {
 			entryDir:  this.entryDir,
 			exitDir:   this.exitDir,
 			overrides: this.serializeOverrides(),
+			userOverrides: this.serializeUserOverrides(),
 		};
 	}
 
+	/**
+	 * Kayıttan/JSON'dan gelen veri güvenilmez: sadece sayısal/basit değerleri kabul et,
+	 * adı temizle, yönleri doğrula. userOverrides listesi varsa elle girilen değerler
+	 * tekrar "kullanıcı ayarı" olarak işaretlenir (çap yayılımı bunların üzerine yazmaz).
+	 */
 	applySerializedData(data) {
-		if (data.overrides) {
-			Object.entries(data.overrides).forEach(([k, v]) => this.override(k, v));
+		const userKeys = Array.isArray(data.userOverrides) ? new Set(data.userOverrides) : null;
+		if (data.overrides && typeof data.overrides === 'object') {
+			Object.entries(data.overrides).forEach(([k, v]) => {
+				const safe = sanitizeScalar(v);
+				if (safe !== undefined) this.override(k, safe, userKeys?.has(k) ?? false);
+			});
 		}
-		if(data.id) this.id = data.id;
-		if (data.name)     this.name     = data.name;
-		if (data.entryDir) this.entryDir = data.entryDir;
-		if (data.exitDir)  this.exitDir  = data.exitDir;
+		if (Number.isInteger(data.id) && data.id > 0) this.id = data.id;
+		const name = sanitizeName(data.name);
+		if (name) this.name = name;
+		if (DIRECTIONS.has(data.entryDir)) this.entryDir = data.entryDir;
+		if (DIRECTIONS.has(data.exitDir))  this.exitDir  = data.exitDir;
 		return this;
 	}
 

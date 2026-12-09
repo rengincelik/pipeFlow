@@ -1,5 +1,6 @@
 'use strict';
 
+import { sanitizeScalar } from '../utils/sanitize.js';
 import { EventEmitter }   from '../core/event-emitter.js';
 import { SystemConfig }   from './system-config.js';
 import { computeLayout }  from '../utils/layout.js';
@@ -17,7 +18,12 @@ export class PipelineStore extends EventEmitter {
 	insert(comp, atIndex = this._components.length) {
 		const clampedIdx = Math.max(1, atIndex);
 
-
+		// Aynı nesne iki kez eklenirse (ör. "+ Add"e hızlı çift tıklama, kapanan panelin
+		// eski butonu) iki satır aynı id'yi paylaşır: biri hiç çizilmez, düzenlemeler ikisini
+		// birden değiştirir.
+		if (this._components.includes(comp) || this._components.some(c => c.id === comp.id)) {
+			return { success: false, message: 'Component is already in the pipeline' };
+		}
 
 		this._components.splice(clampedIdx, 0, comp);
 		this._propagateDiameter(clampedIdx);
@@ -92,25 +98,56 @@ export class PipelineStore extends EventEmitter {
 		};
 	}
 
+	/**
+	 * Mevcut projeyi SADECE veri geçerliyse değiştirir. Geçersiz veride hata fırlatır ve
+	 * mevcut proje dokunulmadan kalır (çağıran "Import failed" gösterir, kaydetmez).
+	 */
 	deserialize(data, componentFactory) {
-		this.clear();
-		if (data.systemConfig) {
-			Object.entries(data.systemConfig).forEach(([k, v]) => SystemConfig.set(k, v));
+		if (!data || typeof data !== 'object' || Array.isArray(data)) {
+			throw new Error('Not a PipeFlow project file');
 		}
-
 		const comps = data.components ?? [];
-
-		if (comps.length > 0 && comps[0].type !== 'pump') {
-			console.error('[PipelineStore] deserialize: First element is not a pump, loading aborted.');
-			this.emit('components:change');
-			return this;
+		if (!Array.isArray(comps)) throw new Error('"components" must be an array');
+		if (comps.length > 0 && comps[0]?.type !== 'pump') {
+			throw new Error('First component must be a pump');
 		}
 
-		comps.forEach(d => {
+		// Önce yeni bileşenleri ayrı bir listede kur — fabrika bilinmeyen tipte fırlatırsa
+		// mevcut proje bozulmaz.
+		const built = comps.map((d, i) => {
+			if (!d || typeof d !== 'object') throw new Error(`Component #${i + 1} is invalid`);
 			const comp = componentFactory(d.type, d.subtype);
+			if (!comp) throw new Error(`Unknown component type "${String(d.type)}"`);
 			comp.applySerializedData(d);
-			this._components.push(comp);
+			return { comp, d };
 		});
+
+		// Eski kayıtlarda (userOverrides yok) elle girilen çap bilgisi saklanmıyordu.
+		// Bir önceki elemanın çıkış çapından farklı olan çapı kullanıcı ayarı kabul et,
+		// yoksa yükleme sonrası çap yayılımı kullanıcının çaplarını sessizce ezer.
+		for (let i = 1; i < built.length; i++) {
+			const { comp, d } = built[i];
+			if (Array.isArray(d.userOverrides)) continue;
+			const prevD = built[i - 1].comp.outDiameter_mm;
+			const isTransition = comp.subtype === 'reducer' || comp.subtype === 'expander';
+			if (isTransition) {
+				if (comp.hasOverride('d_out_mm')) comp.override('d_out_mm', comp.getOverride('d_out_mm'), true);
+			} else if (comp.hasOverride('diameter_mm') && Math.abs(comp.diameter_mm - prevD) > 0.5) {
+				comp.override('diameter_mm', comp.getOverride('diameter_mm'), true);
+			}
+		}
+
+		this.clear();
+		if (data.systemConfig && typeof data.systemConfig === 'object') {
+			const known = SystemConfig.snapshot();
+			Object.entries(data.systemConfig).forEach(([k, v]) => {
+				if (!(k in known)) return;                 // bilinmeyen anahtarları alma
+				const safe = sanitizeScalar(v);
+				if (safe !== undefined) SystemConfig.set(k, safe);
+			});
+		}
+
+		built.forEach(({ comp }) => this._components.push(comp));
 
 		this._propagateDiameter(1);
 

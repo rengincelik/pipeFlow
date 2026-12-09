@@ -1,5 +1,6 @@
 'use strict';
 // <editor-fold desc="IMPORTS">
+import { escapeHTML } from './utils/sanitize.js';
 import {
 	SystemConfig,
 	pipelineStore,
@@ -235,7 +236,7 @@ const UI = {
 		}
 		const isPump = comp.type === 'pump';
 		DOM.propBody.innerHTML = `
-      <div class="prop-section"><div class="section-title">${comp.name}</div></div>
+      <div class="prop-section"><div class="section-title">${escapeHTML(comp.name)}</div></div>
       <div class="prop-section"><div class="section-title">Parameters</div>${comp.renderPropsHTML()}</div>
       ${isPump ? '' : '<button class="btn-delete" id="del-btn">Remove</button>'}`;
 		if (!isPump) DOM.propBody.querySelector('#del-btn').onclick = Actions.deleteComponent;

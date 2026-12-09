@@ -56,4 +56,9 @@ export const OverrideMixin = {
 	serializeOverrides() {
 		return this._overrides ? { ...this._overrides } : {};
 	},
+
+	/** Kullanıcının elle girdiği override anahtarları (kayıtta saklanır). */
+	serializeUserOverrides() {
+		return [...(this._userOverrides ?? [])];
+	},
 };
