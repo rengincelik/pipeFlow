@@ -15,7 +15,7 @@ export const FLUID_DATA = [
 	},
 	{
 		id: 'eg50',
-		name: 'Etilen Glikol %50',
+		name: 'Ethylene Glycol 50%',
 		range: { min: -30, max: 120 },
 		coeffs: {
 			rho: [1085.1, -0.523, -0.0018],
@@ -27,7 +27,7 @@ export const FLUID_DATA = [
 	},
 	{
 		id: 'glycerin',
-		name: 'Gliserin',
+		name: 'Glycerin',
 		range: { min: 0, max: 100 },
 		coeffs: {
 			rho: [1273.3, -0.612, 0],
@@ -39,7 +39,7 @@ export const FLUID_DATA = [
 	},
 	{
 		id: 'oil_sae30',
-		name: 'Motor Yağı (SAE 30)',
+		name: 'Engine Oil (SAE 30)',
 		range: { min: 0, max: 120 },
 		coeffs: {
 			rho: [895.2, -0.63, 0],

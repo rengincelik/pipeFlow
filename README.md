@@ -71,7 +71,7 @@ main.js
 ├── ui/, input/               — panels, catalog, zoom, keyboard shortcuts
 └── data/
     ├── catalogs.js           — component catalog, DN list, materials
-    ├── fluid-model.js        — empirical fluid models (water, EG50)
+    ├── fluid-model.js        — empirical fluid models (ρ, μ, vapour pressure)
     └── unit-system.js        — metric / imperial display conversion
 ```
 
@@ -162,7 +162,7 @@ The engine models 1D steady flow of a Newtonian fluid through components connect
 ΔP = f · (L/D) · ½ρv²
 ```
 
-Friction factor (f): `f = 64/Re` in laminar flow; Colebrook-White iteration in turbulent flow.
+Friction factor (f): `f = 64/Re` in laminar flow (Re < 2300); Colebrook-White iteration in turbulent flow (Re ≥ 4000); linear interpolation between the two in the transitional band, so f(Re) stays continuous.
 
 **Minor losses** — K-coefficient method:
 
@@ -170,12 +170,16 @@ Friction factor (f): `f = 64/Re` in laminar flow; Colebrook-White iteration in t
 ΔP = K · ½ρv²
 ```
 
-K values: angle-dependent for elbows; type + opening-dependent for valves (Crane TP-410 lookup table + linear interpolation).
+K values: elbows use `K = f_t · (L/D)eq` with the fully turbulent friction factor `f_t = 0.25 / log10(3.7·D/ε)²` (Crane TP-410); valves use type + opening-dependent K tables with linear interpolation.
 
-**Transitions (reducer / expander):**
-- Expander → Borda-Carnot: `ΔP_loss = ½ρ(v₁−v₂)²`
-- Reducer → contraction coefficient: `Kc ≈ 0.5·(1 − (D₂/D₁)²)`
-- Bernoulli pressure recovery / loss included in both cases
+**Transitions (reducer / expander)** — Crane TP-410 conical correlations, K referenced to the small-pipe velocity, β = d_small / d_large, θ = total cone angle:
+
+| | θ ≤ 45° | θ > 45° |
+|---|---|---|
+| Expansion | `2.6·sin(θ/2)·(1−β²)²` | `(1−β²)²` (Borda-Carnot) |
+| Contraction | `0.8·sin(θ/2)·(1−β²)` | `0.5·(1−β²)·√sin(θ/2)` |
+
+The Bernoulli term `½ρ(v₁² − v₂²)` is added in both cases. If the diameter changes between two components without a transition fitting (manual override), the joint is treated as a sudden expansion/contraction.
 
 **Flow regime** by Reynolds number:
 
@@ -185,16 +189,24 @@ K values: angle-dependent for elbows; type + opening-dependent for valves (Crane
 | 2 300 – 4 000 | Transitional |
 | > 4 000 | Turbulent |
 
-**Fluid model** — empirical polynomial coefficients. Density (ρ) is a polynomial function of temperature; dynamic viscosity (μ) uses the Vogel equation.
+**Fluid model** — density (ρ) is a polynomial in temperature; dynamic viscosity uses the Vogel equation `μ = A·exp(B / (T + C))`, fitted to reference data; vapour pressure is used for the cavitation check.
 
-| Fluid | Range |
-|-------|-------|
-| Water | 0 – 150 °C |
-| Ethylene Glycol 50% (EG50) | −30 – 120 °C |
+| Fluid | Range | Viscosity fit (data range, max error) | Vapour pressure |
+|-------|-------|------|------|
+| Water | 0 – 150 °C | 0 – 100 °C, 0.5 % | Antoine |
+| Ethylene Glycol 50 vol% | −30 – 120 °C | −18 – 93 °C, 2.4 % | Raoult (x_water = 0.756) |
+| Glycerin | 0 – 100 °C | 0 – 100 °C, 4.3 % | negligible |
+| Engine Oil SAE 30 | 0 – 120 °C | 0 – 100 °C, 1.1 % | negligible |
 
-**Pump model** — H-Q curve fitted from three operating points (shutoff, nominal, max flow) using a 2nd-degree polynomial. Operating point solved each tick via bisection. Smooth-step ramp at startup (2 s). Deadhead protection: overload alarm after 5 s of zero flow.
+Outside the fitted data range the viscosity is extrapolated.
 
-**PRV (Pressure Relief Valve)** — iterative K-model. Inner convergence loop adjusts K each tick to match the downstream set pressure.
+**Pump model** — H-Q curve fitted from three operating points (shutoff, nominal, max flow) using a 2nd-degree polynomial; inconsistent inputs fall back to a parabola through shutoff head and max flow and the pump panel shows a warning. Operating point solved each tick via bisection. Start-up ramp (2 s) follows the affinity laws: `H(Q, s) = a0·s² + a1·s·Q + a2·Q²`, s = n/n_nom. Deadhead protection: overload alarm after 5 s of zero flow. The pump draws from and the line discharges to atmospheric pressure.
+
+**PRV (Pressure Reducing Valve)** — set pressure is gauge. Inner convergence loop adjusts K to hold the downstream set pressure; K never drops below the open-body loss `K_open = 340·f_t` (globe-pattern body, Crane TP-410).
+
+**Pressures** — the engine works in absolute pressure; line pressures are displayed as gauge (bar(g) / psig).
+
+**Limitations** — steady state at every tick (no water hammer / fluid inertia); single series line, no branches; no NPSH calculation; a column that drops below vapour pressure is flagged but liquid column separation is not modelled.
 
 ### Supported Components
 
@@ -217,7 +229,7 @@ K values: angle-dependent for elbows; type + opening-dependent for valves (Crane
 | Code | Level | Trigger |
 |------|-------|---------|
 | `DEADHEAD` | warning → critical | Pump running, flow = 0 for > 5 s |
-| `NEGATIVE_PRESSURE` | warning | P < 0 at any node (cavitation risk) |
+| `NEGATIVE_PRESSURE` | warning | Absolute pressure below the fluid vapour pressure at any node (cavitation) |
 | `HIGH_VELOCITY` | info | Pipe velocity > 3 m/s |
 | `CONVERGENCE_FAILURE` | warning | Bisection did not converge |
 
@@ -248,7 +260,7 @@ Results appear in the **Diagnostics** tab inside the Analysis panel. Clicking a 
 | Reynolds number | > 10 000 | 4 000 – 10 000 | < 4 000 |
 | Pump efficiency | > 70 % | 50 – 70 % | < 50 % |
 | BEP deviation | ± 20 % | ± 30 % | > ± 30 % |
-| Node pressure | > 0.5 bar | 0 – 0.5 bar | < 0 bar |
+| Node pressure (absolute) | > p_vap + 0.5 bar | p_vap – p_vap + 0.5 bar | < p_vap |
 
 
 ---
