@@ -208,7 +208,10 @@ export class SimulationEngine {
 			});
 		}
 
-		if (this._pumpState !== PumpState.STOPPED && Q_effective <= 1e-6) {
+		// Rampa sırasında devir düşük, pompa henüz statik yükü yenemeyebilir: debi 0 olması
+		// beklenir (H ∝ n²). Deadhead sayacı sadece pompa nominal devire ulaştıktan sonra işler.
+		if (this._pumpState !== PumpState.STOPPED && this._pumpState !== PumpState.RAMPING
+			&& Q_effective <= 1e-6) {
 			const prvActive = nodes.some(n => n.subtype === 'prv' && n.prvState === 'active');
 
 			if (prvActive) {
