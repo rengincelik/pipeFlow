@@ -39,6 +39,10 @@ const FIELD_LIMITS = {
   K:           { min: 0,    max: 1e6   },
   P_set_Pa:    { min: 0,    max: 1e8   },
   height_m:    { min: -500, max: 500   },
+  suction_level_m:  { min: -10, max: 100  },
+  suction_tank_bar: { min: -1,  max: 50   },
+  suction_length_m: { min: 0,   max: 1000 },
+  suction_K:        { min: 0,   max: 100  },
 };
 
 // ── hq_coeffs için ayrı kontrol ──────────────────────────────────────────
@@ -153,6 +157,16 @@ export function validateParams(params) {
         FALLBACKS.diameter_mm, warnings, compLabel);
       safe.efficiency  = sanitizeField('efficiency',  params.efficiency,
         FALLBACKS.efficiency,  warnings, compLabel);
+      const s = params.suction ?? {};
+      safe.suction = {
+        level_m:  sanitizeField('suction_level_m',  s.level_m,  0, warnings, compLabel),
+        tank_bar: sanitizeField('suction_tank_bar', s.tank_bar, 0, warnings, compLabel),
+        length_m: sanitizeField('suction_length_m', s.length_m, 0, warnings, compLabel),
+        K:        sanitizeField('suction_K',        s.K,        0, warnings, compLabel),
+      };
+      safe.eps_mm = sanitizeField('eps_mm', params.eps_mm, FALLBACKS.eps_mm, warnings, compLabel);
+      const n = params.npshr;
+      safe.npshr = n && isFinite(n.c0) && isFinite(n.c2) ? n : { c0: 0, c2: 0 };
       break;
     }
 

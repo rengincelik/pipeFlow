@@ -353,6 +353,50 @@ const LOW_EFFICIENCY = {
 	}
 };
 
+// NPSH marjı: ANSI/HI 9.6.1 genel öneri NPSHa/NPSHr ≥ 1.1; düşük NPSHr'de en az 0.5 m pay.
+function npshMargin(NPSHr) { return Math.max(1.1 * NPSHr, NPSHr + 0.5); }
+
+const NPSH_INSUFFICIENT = {
+	id: 'NPSH_INSUFFICIENT',
+	category: 'pump',
+	requiresSnapshot: true,
+	evaluate(comp, snapshot, _allComps, node) {
+		if (comp.type !== 'pump' || !node) return null;
+		const { NPSHa, NPSHr } = node;
+		if (!isFinite(NPSHa) || !isFinite(NPSHr) || !(snapshot?.Q_m3s > 0)) return null;
+		if (NPSHa >= NPSHr) return null;
+		return result(
+			'NPSH_INSUFFICIENT', 'pump', 'critical',
+			comp.id, comp.name,
+			'Pump cavitation — NPSHa below NPSHr',
+			`NPSH available ${NPSHa.toFixed(2)} m is below NPSH required ${NPSHr.toFixed(2)} m at the current flow. Expect head loss, noise and impeller erosion.`,
+			'Raise the suction liquid level or tank pressure, shorten/enlarge the suction line, reduce suction fittings, lower fluid temperature, or select a pump with lower NPSHr.',
+			NPSHa, 'm', NPSHr
+		);
+	}
+};
+
+const NPSH_LOW_MARGIN = {
+	id: 'NPSH_LOW_MARGIN',
+	category: 'pump',
+	requiresSnapshot: true,
+	evaluate(comp, snapshot, _allComps, node) {
+		if (comp.type !== 'pump' || !node) return null;
+		const { NPSHa, NPSHr } = node;
+		if (!isFinite(NPSHa) || !isFinite(NPSHr) || !(snapshot?.Q_m3s > 0)) return null;
+		const required = npshMargin(NPSHr);
+		if (NPSHa < NPSHr || NPSHa >= required) return null;   // yetersizse üstteki kural
+		return result(
+			'NPSH_LOW_MARGIN', 'pump', 'warning',
+			comp.id, comp.name,
+			'Low NPSH margin',
+			`NPSH available ${NPSHa.toFixed(2)} m vs required ${NPSHr.toFixed(2)} m — margin below the recommended ${required.toFixed(2)} m (NPSHa/NPSHr ≥ 1.1, at least 0.5 m).`,
+			'Increase suction head or reduce suction losses to keep a safety margin against cavitation.',
+			NPSHa, 'm', required
+		);
+	}
+};
+
 const NEAR_DEADHEAD = {
 	id: 'NEAR_DEADHEAD',
 	category: 'pump',
@@ -564,6 +608,8 @@ export const COMPONENT_RULES = [
 	BEP_DEVIATION_WARNING,
 	BEP_DEVIATION_CRITICAL,
 	LOW_EFFICIENCY,
+	NPSH_INSUFFICIENT,
+	NPSH_LOW_MARGIN,
 	NEAR_DEADHEAD,
 	NEAR_SHUTOFF,
 	DIAMETER_MISMATCH,

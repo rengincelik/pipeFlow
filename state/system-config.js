@@ -26,6 +26,14 @@ class SystemConfigClass extends EventEmitter {
 			efficiency:  0.70,
 			pump_type:   'centrifugal',
 
+			// ── Pump suction / NPSH ─────────────────
+			suction_level_m:  0,     // emme deposu sıvı seviyesi − pompa ekseni (m); + = taşmalı, − = emme
+			suction_tank_bar: 0,     // emme deposu yüzey basıncı, bar(g); açık depo = 0
+			suction_length_m: 0,     // emme borusu uzunluğu (m), pompa çapında
+			suction_K:        0,     // emme hattı toplam lokal kayıp katsayısı (giriş, dirsek, vana, süzgeç)
+			npshr_nom_m:      2.0,   // NPSHr @ Q_nom (m) — pompa katalogundan
+			npshr_max_m:      4.0,   // NPSHr @ Q_max (m) — pompa katalogundan
+
 			// ── Valve ────────────────────────────────
 			opening:     1.0,
 

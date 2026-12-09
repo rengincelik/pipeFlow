@@ -10,34 +10,65 @@
 
 import { GRAVITY, PRV_V_MIN, PRV_K_MAX } from './engine-constants.js';
 import { velocity, reynolds, frictionFactor, minorLoss, valveK } from './fluid-mechanics.js';
-import { evalHQ } from '../utils/hq-math.js';
+import { evalHQ, evalNPSHr } from '../utils/hq-math.js';
 import { NodeState } from './engine-constants.js';
 
 // <editor-fold desc="calcPump">
 /**
- * Pompa: H-Q eğrisinden head, basınç yükseltme, mil gücü.
- * @param {object} params   — { hq_coeffs, efficiency, diameter_mm }
- * @param {number} P_in     — giriş basıncı (Pa)
+ * Pompa: emme tarafı, H-Q eğrisinden head, basınç yükseltme, mil gücü, NPSH.
+ *
+ * Emme tarafı (pompa çapında tek emme hattı):
+ *   P_s = P_atm + P_depo(g) + ρ·g·z − ΔP_emme
+ *   ΔP_emme = (f·L/D + K)·½ρv²
+ * P_s, pompa flanşındaki toplam basınçtır (statik + dinamik). Emme ve basma aynı çapta
+ * olduğundan hız yükleri birbirini götürür; motorun geri kalanı bu konvansiyonla çalışır.
+ *   NPSHa = (P_s − p_vap) / (ρ·g)
+ *   NPSHr = c0·s² + c2·Q²   (katalogdan iki nokta, benzerlik yasaları)
+ *
+ * @param {object} params   — { hq_coeffs, efficiency, diameter_mm, suction, npshr, eps_mm, fluid }
+ * @param {number} P_in     — emme deposu referans basıncı (Pa, mutlak; atmosfer)
  * @param {number} Q_m3s    — debi (m³/s)
  * @param {number} rampF    — ramp faktörü [0–1] = bağıl devir n/n_nom (benzerlik yasaları)
  * @returns {object} node result
  */
 export function calcPump(params, P_in, Q_m3s, rampF) {
+	const { rho, mu } = params.fluid;
+	const p_vap = params.fluid.p_vap ?? 0;
+	const D     = params.diameter_mm;
+	const v     = velocity(Q_m3s, D);
+	const Re    = reynolds(v, D, rho, mu);
+
+	// Emme tarafı
+	const s   = params.suction ?? {};
+	const z   = s.level_m   ?? 0;
+	const Pt  = (s.tank_bar ?? 0) * 1e5;
+	const L_s = s.length_m  ?? 0;
+	const K_s = s.K         ?? 0;
+	const f_s = L_s > 0 ? frictionFactor(Re, params.eps_mm ?? 0.046, D) : 0;
+	const dP_suction_major = f_s * (L_s / (D / 1000)) * 0.5 * rho * v * v;
+	const dP_suction_minor = minorLoss(K_s, v, rho);
+	const P_suction = P_in + Pt + rho * GRAVITY * z - dP_suction_major - dP_suction_minor;
+
 	const H_actual = evalHQ(params.hq_coeffs, Q_m3s, rampF);
-	const P_out    = P_in + params.fluid.rho * GRAVITY * H_actual;
-	const v        = velocity(Q_m3s, params.diameter_mm);
+	const P_out    = P_suction + rho * GRAVITY * H_actual;
 	const eta      = Math.max(0.01, params.efficiency);
-	const P_shaft  = (params.fluid.rho * GRAVITY * H_actual * Q_m3s) / eta;
+	const P_shaft  = (rho * GRAVITY * H_actual * Q_m3s) / eta;
+
+	const NPSHa = (P_suction - p_vap) / (rho * GRAVITY);
+	const NPSHr = evalNPSHr(params.npshr, Q_m3s, rampF);
 
 	return {
 		P_out,
-		D_out_mm: params.diameter_mm,
-		dP_major: 0,
-		dP_minor: 0,
+		P_suction,
+		D_out_mm: D,
+		dP_major: dP_suction_major,
+		dP_minor: dP_suction_minor,
 		v,
-		Re:       reynolds(v, params.diameter_mm, params.fluid.rho, params.fluid.mu),
+		Re,
 		H_actual,
 		P_shaft,
+		NPSHa,
+		NPSHr,
 		nodeState: NodeState.FLOWING,
 	};
 }

@@ -39,6 +39,25 @@ export function fitHQCurve(H_shutoff, Q_nom, H_nom, Q_max) {
 }
 
 /**
+ * NPSHr(Q) = c0 + c2·Q², iki katalog noktasından: (Q_nom, NPSHr_nom), (Q_max, NPSHr_max).
+ * Debiyle karesel artış santrifüj pompa NPSHr eğrilerinin yaygın yaklaşımıdır.
+ * Benzerlik yasaları (NPSHr ∝ n², Q ∝ n) ile bağıl devir s'de: NPSHr = c0·s² + c2·Q².
+ */
+export function fitNPSHr(npshr_nom, Q_nom, npshr_max, Q_max) {
+	if (!(Q_max > Q_nom && Q_nom > 0) || !(npshr_nom >= 0) || !(npshr_max >= npshr_nom)) {
+		return { c0: Math.max(0, npshr_nom || 0), c2: 0 };
+	}
+	const c2 = (npshr_max - npshr_nom) / (Q_max * Q_max - Q_nom * Q_nom);
+	const c0 = npshr_nom - c2 * Q_nom * Q_nom;
+	return { c0, c2 };
+}
+
+export function evalNPSHr(npshr, Q, s = 1) {
+	if (!npshr) return 0;
+	return Math.max(0, npshr.c0 * s * s + npshr.c2 * Q * Q);
+}
+
+/**
  * Evaluates the H-Q polynomial at a given Q and relative speed s = n/n_nom.
  * Affinity laws (Q ∝ n, H ∝ n²) applied to H = a0 + a1·Q + a2·Q² give:
  *   H(Q, s) = a0·s² + a1·s·Q + a2·Q²

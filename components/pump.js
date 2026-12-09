@@ -1,7 +1,7 @@
 'use strict';
 
 import { ComponentBase, registerComponentType } from './base.js';
-import { fitHQCurve } from '../utils/hq-math.js';
+import { fitHQCurve, fitNPSHr } from '../utils/hq-math.js';
 import { Units }                                from '../data/unit-system.js';
 import { validateParams } from './validation.js';
 
@@ -17,6 +17,13 @@ export class PumpComponent extends ComponentBase {
 			// Ham değer: 0.0–1.0 (store'da böyle tutulur)
 			// renderPropsHTML içinde *100 ile gösterilir, slider 0–100 görünür
 			efficiency:  { min: 0.1,  max: 1.0,  step: 0.01, unit: '%'   },
+			// Emme tarafı / NPSH
+			suction_level_m:  { min: -10, max: 100, step: 0.1, unit: 'm'      },
+			suction_tank_bar: { min: -1,  max: 50,  step: 0.1, unit: 'bar(g)' },
+			suction_length_m: { min: 0,   max: 1000, step: 0.5, unit: 'm'     },
+			suction_K:        { min: 0,   max: 100, step: 0.1, unit: ''       },
+			npshr_nom_m:      { min: 0,   max: 50,  step: 0.1, unit: 'm'      },
+			npshr_max_m:      { min: 0,   max: 50,  step: 0.1, unit: 'm'      },
 		};
 	}
 	// </editor-fold>
@@ -54,6 +61,13 @@ export class PumpComponent extends ComponentBase {
 	// </editor-fold>
 
 	// <editor-fold desc="getParams">
+	get npshr_coeffs() {
+		return fitNPSHr(
+			this.resolve('npshr_nom_m'), this.resolve('Q_nom_lps') / 1000,
+			this.resolve('npshr_max_m'), this.resolve('Q_max_lps') / 1000,
+		);
+	}
+
 	getParams() {
 		return {
 			type:        'pump',
@@ -61,6 +75,14 @@ export class PumpComponent extends ComponentBase {
 			hq_coeffs:   this.hq_coeffs,
 			efficiency:  this.resolve('efficiency'),   // 0.0–1.0, engine SI'da çalışır
 			diameter_mm: this.resolve('diameter_mm'),
+			eps_mm:      this.resolve('eps_mm'),
+			suction: {
+				level_m:  this.resolve('suction_level_m'),
+				tank_bar: this.resolve('suction_tank_bar'),
+				length_m: this.resolve('suction_length_m'),
+				K:        this.resolve('suction_K'),
+			},
+			npshr:       this.npshr_coeffs,
 		};
 	}
 	// </editor-fold>
@@ -130,6 +152,19 @@ export class PumpComponent extends ComponentBase {
 			// hud-updater.js'teki _updatePump pump_state'i yazarsa burada görünür.
 			// Şu an engine snapshot'ta pumpState string olarak var (STOPPED/RAMPING/RUNNING/OVERLOAD).
 
+
+			`<div class="prop-section-label">Suction / NPSH</div>`,
+			this.row('Liquid level', this.input('suction_level_m', this.resolve('suction_level_m')) +
+				this.hint(this.resolve('suction_level_m'), v => Units.length(v)), 'm'),
+			`<div class="prop-hint-line" style="font-size:10px;opacity:.6;padding:0 0 4px">+ above pump centreline (flooded), − below (suction lift)</div>`,
+			this.row('Tank pressure', this.input('suction_tank_bar', this.resolve('suction_tank_bar')), 'bar(g)'),
+			this.row('Suction pipe', this.input('suction_length_m', this.resolve('suction_length_m')) +
+				this.hint(this.resolve('suction_length_m'), v => Units.length(v)), 'm'),
+			this.row('Suction K', this.input('suction_K', this.resolve('suction_K'))),
+			this.row('NPSHr @ Q nom', this.input('npshr_nom_m', this.resolve('npshr_nom_m')), 'm'),
+			this.row('NPSHr @ Q max', this.input('npshr_max_m', this.resolve('npshr_max_m')), 'm'),
+			this.row('NPSHa',  `<span class="prop-value" data-live="npsh_a">—</span>`),
+			this.row('NPSHr',  `<span class="prop-value" data-live="npsh_r">—</span>`),
 
 			`<div class="prop-section-label">Operating Point</div>`,
 			this.row('Flow',

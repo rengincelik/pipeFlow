@@ -14,7 +14,7 @@ Plain JavaScript (ES modules): no framework, no dependencies, no build step.
 - **Layered architecture** — the simulation layer has no DOM access: the physics is plain functions, run by a separate engine class. State changes are published through a custom `EventEmitter`, and the engine reports each tick to rendering and UI through callbacks.
 - **Tick-based engine with a state machine** — `IDLE → RUNNING → ALARM`, with a pump start-up ramp and overload detection.
 - **Iterative solvers every tick** — fixed-point iteration for pipe friction, bisection for the pump operating point, and an inner convergence loop for the pressure relief valve.
-- **Rule engine** — 22 diagnostic rules run alongside the simulation without stopping it; each result has a severity, the affected component and advice.
+- **Rule engine** — 24 diagnostic rules run alongside the simulation without stopping it; each result has a severity, the affected component and advice.
 - **Extensible components** — a new component type is a class plus a calc function and a catalog entry (see [Adding a New Component](#adding-a-new-component)).
 - **Persistence** — JSON import/export and per-tab auto-save in `localStorage`.
 - **SI internally, units at the edge** — all calculations in SI; metric/imperial conversion happens only in the display layer.
@@ -60,7 +60,7 @@ main.js
 │   ├── fluid-mechanics.js    — friction factor, Reynolds, minor losses
 │   └── engine-constants.js   — tolerances, iteration caps, enums
 ├── diagnostics/
-│   ├── diagnostic-rules.js   — 22 rule objects
+│   ├── diagnostic-rules.js   — 24 rule objects
 │   ├── diagnostic-engine.js  — throttled evaluate(), observer pattern
 │   └── diagnostic-panel.js   — runtime DOM patch into Analysis panel
 ├── renderer/
@@ -200,13 +200,23 @@ The Bernoulli term `½ρ(v₁² − v₂²)` is added in both cases. If the diam
 
 Outside the fitted data range the viscosity is extrapolated.
 
-**Pump model** — H-Q curve fitted from three operating points (shutoff, nominal, max flow) using a 2nd-degree polynomial; inconsistent inputs fall back to a parabola through shutoff head and max flow and the pump panel shows a warning. Operating point solved each tick via bisection. Start-up ramp (2 s) follows the affinity laws: `H(Q, s) = a0·s² + a1·s·Q + a2·Q²`, s = n/n_nom. Deadhead protection: overload alarm after 5 s of zero flow. The pump draws from and the line discharges to atmospheric pressure.
+**Pump model** — H-Q curve fitted from three operating points (shutoff, nominal, max flow) using a 2nd-degree polynomial; inconsistent inputs fall back to a parabola through shutoff head and max flow and the pump panel shows a warning. Operating point solved each tick via bisection. Start-up ramp (2 s) follows the affinity laws: `H(Q, s) = a0·s² + a1·s·Q + a2·Q²`, s = n/n_nom. Deadhead protection: overload alarm after 5 s of zero flow. The line discharges to atmospheric pressure.
+
+**Suction side and NPSH** — the pump draws from a tank with liquid level `z` relative to the pump centreline (+ flooded, − lift) and surface pressure `P_tank` (gauge), through a suction line of the pump diameter (length `L_s`, fittings `K_s`):
+
+```
+P_s   = P_atm + P_tank + ρ·g·z − (f·L_s/D + K_s)·½ρv²
+NPSHa = (P_s − p_vap) / (ρ·g)
+NPSHr = c0·s² + c2·Q²        fitted through NPSHr at Q_nom and at Q_max (pump datasheet)
+```
+
+Suction static head and losses also shift the operating point. Diagnostics flag NPSHa < NPSHr (critical) and a margin below `max(1.1·NPSHr, NPSHr + 0.5 m)` (warning, after ANSI/HI 9.6.1). No deadhead alarm is raised while the pump is still ramping up.
 
 **PRV (Pressure Reducing Valve)** — set pressure is gauge. Inner convergence loop adjusts K to hold the downstream set pressure; K never drops below the open-body loss `K_open = 340·f_t` (globe-pattern body, Crane TP-410).
 
 **Pressures** — the engine works in absolute pressure; line pressures are displayed as gauge (bar(g) / psig).
 
-**Limitations** — steady state at every tick (no water hammer / fluid inertia); single series line, no branches; no NPSH calculation; a column that drops below vapour pressure is flagged but liquid column separation is not modelled.
+**Limitations** — steady state at every tick (no water hammer / fluid inertia); single series line, no branches; one suction line in the pump diameter; a column that drops below vapour pressure is flagged but liquid column separation is not modelled.
 
 ### Supported Components
 
@@ -239,13 +249,13 @@ Warnings and critical alarms stop the simulation. Info alarms pass silently.
 
 Runs in parallel with the alarm system — analyses the hydraulic state without stopping the simulation.
 
-**22 rules across 5 categories:**
+**24 rules across 5 categories:**
 
 | Category | Rules |
 |----------|-------|
 | A — Flow & Pressure | High/low velocity, laminar/transitional flow, negative pressure, nearly-closed valve, high minor loss |
 | B — System Layout | Low pressure headroom, consecutive globe valves, short pipe after pump, flash risk |
-| C — Pump Health | BEP deviation (warning / critical), low efficiency, near deadhead, near shutoff |
+| C — Pump Health | BEP deviation (warning / critical), low efficiency, NPSH insufficient / low margin, near deadhead, near shutoff |
 | D — Configuration | Diameter mismatch, long pipe segment, steep transition |
 | E — Advice | Suggest larger DN, suggest control valve, suggest pump reselection |
 

@@ -14,8 +14,12 @@ export function createHudUpdater({ DOM, Units, pipelineStore }) {
 	let _opQEls       = null;
 	let _opHEls       = null;
 	let _opVEls       = null;
+	let _npshAEls     = null;
+	let _npshREls     = null;
 
 	function _invalidatePropCache() {
+		_npshAEls     = null;
+		_npshREls     = null;
 		_pShaftEls    = null;
 		_prvStatusEls = null;
 		_prvPInEls    = null;
@@ -64,6 +68,22 @@ export function createHudUpdater({ DOM, Units, pipelineStore }) {
 		if (!_opQEls)      _opQEls      = [...DOM.propBody.querySelectorAll('[data-live="op_Q"]')];
 		if (!_opHEls)      _opHEls      = [...DOM.propBody.querySelectorAll('[data-live="op_H"]')];
 		if (!_opVEls)      _opVEls      = [...DOM.propBody.querySelectorAll('[data-live="op_v"]')];
+		if (!_npshAEls)    _npshAEls    = [...DOM.propBody.querySelectorAll('[data-live="npsh_a"]')];
+		if (!_npshREls)    _npshREls    = [...DOM.propBody.querySelectorAll('[data-live="npsh_r"]')];
+
+		// NPSH — mevcut / gerekli; marj: NPSHa ≥ max(1.1·NPSHr, NPSHr + 0.5 m)
+		const NPSHa = pumpNode?.NPSHa, NPSHr = pumpNode?.NPSHr;
+		const npshColor = !isFinite(NPSHa) || !isFinite(NPSHr) ? ''
+			: NPSHa < NPSHr ? 'var(--red)'
+				: NPSHa < Math.max(1.1 * NPSHr, NPSHr + 0.5) ? 'var(--yellow)'
+					: 'var(--green)';
+		_npshAEls.forEach(el => {
+			el.textContent = isFinite(NPSHa) ? Units.length(NPSHa) : '—';
+			el.style.color = npshColor;
+		});
+		_npshREls.forEach(el => {
+			el.textContent = isFinite(NPSHr) ? Units.length(NPSHr) : '—';
+		});
 
 		// P_shaft
 		_pShaftEls.forEach(el => {

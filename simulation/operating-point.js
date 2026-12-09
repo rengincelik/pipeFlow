@@ -112,7 +112,8 @@ export function evaluateSystem(components, pumpParams, Q_m3s, rampF, fluid, prvO
 			type:             comp.type,
 			subtype:          comp.subtype,
 			name:             comp.name,
-			P_in:             P_node_in,
+			// Pompada P_in = flanştaki emme basıncı (depo + statik − emme kayıpları)
+			P_in:             result.P_suction ?? P_node_in,
 			P_out:            result.P_out,
 			dP_major:         result.dP_major  ?? 0,
 			dP_minor:         (result.dP_minor ?? 0) + dP_junction,
@@ -125,10 +126,13 @@ export function evaluateSystem(components, pumpParams, Q_m3s, rampF, fluid, prvO
 			opening:          result.opening,
 			H_actual:         result.H_actual,
 			P_shaft:          result.P_shaft,
+			NPSHa:            result.NPSHa,
+			NPSHr:            result.NPSHr,
 			prvState:         result.prvState,
 			nodeState:        result.nodeState,
 			// Kavitasyon: çıkış basıncı akışkanın buhar basıncının altına düştü mü (mutlak)
-			negativePressure: !isBlocked && result.nodeState !== NodeState.DRY && result.P_out < (fluid.p_vap ?? 0),
+			negativePressure: !isBlocked && result.nodeState !== NodeState.DRY
+				&& Math.min(result.P_out, result.P_suction ?? Infinity) < (fluid.p_vap ?? 0),
 			P_set_Pa:         comp.type === 'valve' && comp.subtype === 'prv' ? params.P_set_Pa : undefined,
 		});
 
