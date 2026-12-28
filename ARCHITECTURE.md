@@ -79,6 +79,7 @@ simulation/
   operating-point.js        evaluateSystem (one pass along the line), bisection, PRV loop
   component-calcs.js        calcPump / calcPipe / calcElbow / calcTransition / calcValve / calcPRV
   fluid-mechanics.js        Re, friction factor, f_t, minor loss, valve K
+  k-table.js                parse / look up the CFD K(Re) table for expanders
   engine-constants.js       tolerances, iteration caps, P_ATM, enums
 
 diagnostics/
@@ -256,6 +257,16 @@ The last 600 snapshots (60 s) are kept for the chart.
 | `DEADHEAD_WARN` | 5 s | overload trip |
 
 The model is quasi-steady: every tick is an independent steady-state solve (no fluid inertia, no water hammer).
+
+---
+
+### 6.6 Transition loss coefficient
+
+`calcTransition` picks K in this order: the user's `K_manual`; the imported CFD table
+(expander with cone angle above 45°, area ratio within 10 %, Re inside the table); the
+built-in formula. The node reports which one as `K_source`. The table comes from the
+`step_k` tool of the cfd-simulation project: a 2D laminar **planar** expansion, so for a
+round pipe it is an approximation, not a validated value.
 
 ---
 

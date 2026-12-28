@@ -126,6 +126,7 @@ export class TooltipManager {
 			const D_in  = this._fmt(comp.d_in_mm,  v => Units.diameter(v));
 			const D_out = this._fmt(comp.d_out_mm, v => Units.diameter(v));
 			extra = this._row('D in', D_in) + this._row('D out', D_out);
+			if (node?.K_source) extra += this._row('K source', node.K_source);
 		}
 
 		if (comp.type === 'pump') {

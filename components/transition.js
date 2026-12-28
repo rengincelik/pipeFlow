@@ -4,6 +4,7 @@ import { SystemConfig } from '../state/system-config.js';
 import { ComponentBase, registerComponentType } from './base.js';
 import { Units } from '../data/unit-system.js';
 import { TRANSITION_PAIRS, EXPANDER_PAIRS } from '../data/catalogs.js';
+import { parseKTable, areaRatioMatches } from '../simulation/k-table.js';
 
 const FIT_W = 20;
 const HALF  = 9;
@@ -30,6 +31,7 @@ export class TransitionComponent extends ComponentBase {
 		this.isReducer = subtype === 'reducer';
 		this.name      = this.isReducer ? 'Reducer' : 'Expander';
 		this._lenPx    = FIT_W;
+		this.kTable    = null;   // CFD çözücüsünden içe aktarılan K(Re)
 
 		if (this.isReducer) {
 			this.override('d_in_mm',  DEFAULT_D_IN_REDUCER);
@@ -92,6 +94,7 @@ export class TransitionComponent extends ComponentBase {
 			d_out_mm:       this.d_out_mm,
 			cone_angle_deg: this.cone_angle_deg,
 			K_manual:       this.getOverride('K_manual'),
+			k_table:        this.kTable,
 		};
 	}
 	// </editor-fold>
@@ -155,7 +158,29 @@ export class TransitionComponent extends ComponentBase {
 			// Boş = formülden hesapla. K küçük çaptaki hıza göredir.
 			this.row('K override',
 				this.input('K_manual', this.getOverride('K_manual') ?? '')),
+
+			this.isReducer ? '' : this._kTableHTML(),
 		].join('');
+	}
+	// </editor-fold>
+
+	// <editor-fold desc="kTable">
+	_kTableHTML() {
+		const sigma = (this.d_in_mm / this.d_out_mm) ** 2;
+		const t     = this.kTable;
+		let status  = `none — run step_k --area-ratio ${sigma.toFixed(3)}`;
+		if (sigma >= 1) {
+			status = 'D out must be larger than D in';
+		} else if (t) {
+			const range = `Re ${t.points[0].re}–${t.points[t.points.length - 1].re}`;
+			if (!areaRatioMatches(t, this.d_in_mm, this.d_out_mm)) status = `ignored: area ratio ${t.areaRatio.toFixed(3)} ≠ ${sigma.toFixed(3)}`;
+			else if (this.cone_angle_deg <= 45)                    status = 'ignored: cone angle must be above 45°';
+			else                                                   status = `${range}, formula outside`;
+		}
+		return this.row('CFD table', this.dimValue(status)) +
+			this.row('',
+				'<button type="button" class="prop-selection" data-action="import-k">Import K table</button>' +
+				(t ? '<button type="button" class="prop-selection" data-action="clear-k">Clear</button>' : ''));
 	}
 	// </editor-fold>
 
@@ -166,7 +191,14 @@ export class TransitionComponent extends ComponentBase {
 			d_in_mm:        this.d_in_mm,
 			d_out_mm:       this.d_out_mm,
 			cone_angle_deg: this.cone_angle_deg,
+			...(this.kTable ? { k_table: this.kTable } : {}),
 		};
+	}
+
+	applySerializedData(data) {
+		super.applySerializedData(data);
+		this.kTable = data.k_table == null ? null : parseKTable(data.k_table);
+		return this;
 	}
 	// </editor-fold>
 }

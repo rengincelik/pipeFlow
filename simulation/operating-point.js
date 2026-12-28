@@ -123,6 +123,7 @@ export function evaluateSystem(components, pumpParams, Q_m3s, rampF, fluid, prvO
 			Re:               result.Re,
 			f:                result.f,
 			K:                result.K,
+			K_source:         result.K_source,
 			opening:          result.opening,
 			H_actual:         result.H_actual,
 			P_shaft:          result.P_shaft,

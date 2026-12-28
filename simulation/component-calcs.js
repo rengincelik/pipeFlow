@@ -8,6 +8,7 @@
  * Tüm değerler SI: Pa, m/s, m³/s, kg/m³, Pa·s, mm (çap).
  */
 
+import { lookupK, areaRatioMatches } from './k-table.js';
 import { GRAVITY, PRV_V_MIN, PRV_K_MAX } from './engine-constants.js';
 import { velocity, reynolds, frictionFactor, minorLoss, valveK } from './fluid-mechanics.js';
 import { evalHQ, evalNPSHr } from '../utils/hq-math.js';
@@ -160,7 +161,20 @@ export function calcTransition(params, P_in, Q_m3s, fluid) {
 		// Daralma
 		K = theta_deg <= 45 ? 0.8 * sinHalf * (1 - b2) : 0.5 * (1 - b2) * Math.sqrt(sinHalf);
 	}
-	if (params.K_manual != null) K = params.K_manual;
+
+	// Öncelik: elle girilen K > CFD tablosu (yalnızca ani genişleme) > formül.
+	let K_source = 'formula';
+	if (params.K_manual != null) {
+		K = params.K_manual;
+		K_source = 'manual';
+	} else if (params.k_table && D_out > D_in && theta_deg > 45
+			&& areaRatioMatches(params.k_table, D_in, D_out)) {
+		const tabled = lookupK(params.k_table, reynolds(v_in, D_in, fluid.rho, fluid.mu));
+		if (tabled !== null) {
+			K = tabled;
+			K_source = 'cfd-table';
+		}
+	}
 	const dP_minor = minorLoss(K, v_small, fluid.rho);
 
 	const dP_bernoulli = 0.5 * fluid.rho * (v_in * v_in - v_out * v_out);
@@ -172,7 +186,7 @@ export function calcTransition(params, P_in, Q_m3s, fluid) {
 		D_out_mm: D_out,
 		dP_major: 0,
 		dP_minor,
-		v: v_out, v_in, Re, K,
+		v: v_out, v_in, Re, K, K_source,
 		negativePressure: P_out < 0,
 		nodeState: NodeState.FLOWING,
 	};

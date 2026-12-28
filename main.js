@@ -1,5 +1,6 @@
 'use strict';
 // <editor-fold desc="IMPORTS">
+import { parseKTable } from './simulation/k-table.js';
 import { escapeHTML } from './utils/sanitize.js';
 import {
 	SystemConfig,
@@ -254,6 +255,11 @@ const UI = {
 },
 
 	bindPropInputs(comp) {
+		const importK = DOM.propBody.querySelector('[data-action="import-k"]');
+		if (importK) importK.onclick = () => this.importKTable(comp);
+		const clearK = DOM.propBody.querySelector('[data-action="clear-k"]');
+		if (clearK) clearK.onclick = () => this.setKTable(comp, null);
+
 		DOM.propBody.querySelectorAll('[data-prop]').forEach(el => {
 			const eventName = el.tagName === 'SELECT' ? 'onchange' : 'oninput';
 			el[eventName] = () => {
@@ -312,6 +318,28 @@ const UI = {
 				pipelineStore.emit('components:change');
 			};
 		});
+	},
+
+	setKTable(comp, table) {
+		comp.kTable = table;
+		pipelineStore.emit('components:change');
+		this.renderProps();
+	},
+
+	importKTable(comp) {
+		const input  = document.createElement('input');
+		input.type   = 'file';
+		input.accept = '.json';
+		input.onchange = async () => {
+			const file = input.files[0];
+			if (!file) return;
+			try {
+				this.setKTable(comp, parseKTable(JSON.parse(await file.text())));
+			} catch (err) {
+				this.showBlockToast('K table import failed: ' + err.message);
+			}
+		};
+		input.click();
 	},
 
 	updateHUD(snapshot) {
