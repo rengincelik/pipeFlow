@@ -33,6 +33,22 @@ export class TransitionComponent extends ComponentBase {
 		this._lenPx    = FIT_W;
 		this.kTable    = null;   // CFD çözücüsünden içe aktarılan K(Re)
 
+		// OverrideMixin, override() metodunu instance'a kopyalıyor (super içinde),
+		// bu yüzden sınıfta tanımlı bir override() hiç çağrılmaz. Instance'ı sarıyoruz.
+		const baseOverride = this.override;
+		this.override = (key, val, isUser) => {
+			baseOverride.call(this, key, val, isUser);
+			// d_in değişince, kullanıcı d_out seçmediyse katalogdan uyumlu olanı al.
+			if (key === 'd_in_mm' && !isUser && !this.hasUserOverride('d_out_mm')) {
+				const pairs = (this.isReducer ? TRANSITION_PAIRS : EXPANDER_PAIRS)
+					.filter(p => p.d_in === val);
+				if (pairs.length > 0 && !pairs.some(p => p.d_out === this._overrides.d_out_mm)) {
+					baseOverride.call(this, 'd_out_mm', pairs[0].d_out, false);
+				}
+			}
+			return this;
+		};
+
 		if (this.isReducer) {
 			this.override('d_in_mm',  DEFAULT_D_IN_REDUCER);
 			this.override('d_out_mm', DEFAULT_D_OUT_REDUCER);
@@ -41,27 +57,6 @@ export class TransitionComponent extends ComponentBase {
 			this.override('d_out_mm', DEFAULT_D_IN_REDUCER);
 		}
 		this.override('cone_angle_deg', DEFAULT_CONE_ANGLE, false);
-	}
-	// </editor-fold>
-
-	// <editor-fold desc="override hook">
-	override(key, val, isUser) {
-		const result = ComponentBase.prototype.override.call(this, key, val, isUser);
-
-		// d_in_mm değişince d_out_mm'i catalog'dan otomatik güncelle —
-		// SADECE sistem set ediyorsa (isUser=false) VE kullanıcı d_out_mm'yi seçmediyse.
-		if (key === 'd_in_mm' && !isUser && !this.hasUserOverride('d_out_mm')) {
-			const allPairs = this.isReducer ? TRANSITION_PAIRS : EXPANDER_PAIRS;
-			const pairs    = allPairs.filter(p => p.d_in === val);
-			const curOut   = this._overrides.d_out_mm;
-			const hasMatch = pairs.some(p => p.d_out === curOut);
-
-			if (!hasMatch && pairs.length > 0) {
-				ComponentBase.prototype.override.call(this, 'd_out_mm', pairs[0].d_out, false);
-			}
-		}
-
-		return result;
 	}
 	// </editor-fold>
 
