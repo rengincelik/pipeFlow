@@ -198,6 +198,13 @@ export function validateParams(params) {
       if (Math.abs(safe.d_in_mm - safe.d_out_mm) < 0.1) {
         warnings.push(`${compLabel}: d_in ≈ d_out (${safe.d_in_mm}mm) — eleman etkisiz`);
       }
+
+      // Kullanıcı K'sı isteğe bağlı: geçersizse formüle dönülür.
+      const K = params.K_manual;
+      safe.K_manual = Number.isFinite(K) && K >= 0 && K <= 1e6 ? K : null;
+      if (K != null && safe.K_manual === null) {
+        warnings.push(`${compLabel}: K override ${K} geçersiz — formül kullanıldı`);
+      }
       break;
     }
 

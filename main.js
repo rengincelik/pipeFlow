@@ -286,6 +286,9 @@ const UI = {
 					comp.override('opening_pct', val, true);
 					this.renderProps();
 
+				} else if (prop === 'K_manual' && raw === '') {
+					comp.clearOverride('K_manual');
+
 				} else if (prop === 'efficiency') {
 					comp.override('efficiency', parseInt(raw) / 100, true);
 

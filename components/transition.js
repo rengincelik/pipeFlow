@@ -19,6 +19,7 @@ export class TransitionComponent extends ComponentBase {
 	static get CONSTRAINTS() {
 		return {
 			cone_angle_deg: { min: 3, max: 60, step: 1, unit: '°' },
+			K_manual:       { min: 0, step: 0.01 },
 		};
 	}
 	// </editor-fold>
@@ -90,6 +91,7 @@ export class TransitionComponent extends ComponentBase {
 			d_in_mm:        this.d_in_mm,
 			d_out_mm:       this.d_out_mm,
 			cone_angle_deg: this.cone_angle_deg,
+			K_manual:       this.getOverride('K_manual'),
 		};
 	}
 	// </editor-fold>
@@ -149,6 +151,10 @@ export class TransitionComponent extends ComponentBase {
 			this.row('Length',
 				this.dimValue(`${len.toFixed(3)} m`) +
 				this.hint(len, v => Units.length(v)), 'm'),
+
+			// Boş = formülden hesapla. K küçük çaptaki hıza göredir.
+			this.row('K override',
+				this.input('K_manual', this.getOverride('K_manual') ?? '')),
 		].join('');
 	}
 	// </editor-fold>

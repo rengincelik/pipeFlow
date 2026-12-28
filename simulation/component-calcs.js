@@ -160,6 +160,7 @@ export function calcTransition(params, P_in, Q_m3s, fluid) {
 		// Daralma
 		K = theta_deg <= 45 ? 0.8 * sinHalf * (1 - b2) : 0.5 * (1 - b2) * Math.sqrt(sinHalf);
 	}
+	if (params.K_manual != null) K = params.K_manual;
 	const dP_minor = minorLoss(K, v_small, fluid.rho);
 
 	const dP_bernoulli = 0.5 * fluid.rho * (v_in * v_in - v_out * v_out);
