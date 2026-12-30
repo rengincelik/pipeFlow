@@ -58,6 +58,7 @@ main.js
 │   ├── operating-point.js    — solves the system each tick (bisection)
 │   ├── component-calcs.js    — pressure change per component type
 │   ├── fluid-mechanics.js    — friction factor, Reynolds, minor losses
+│   ├── k-table.js            — CFD K(Re) table: parse and look up
 │   └── engine-constants.js   — tolerances, iteration caps, enums
 ├── diagnostics/
 │   ├── diagnostic-rules.js   — 24 rule objects
@@ -179,6 +180,8 @@ K values: elbows use `K = f_t · (L/D)eq` with the fully turbulent friction fact
 | Expansion | `2.6·sin(θ/2)·(1−β²)²` | `(1−β²)²` (Borda-Carnot) |
 | Contraction | `0.8·sin(θ/2)·(1−β²)` | `0.5·(1−β²)·√sin(θ/2)` |
 
+An expander or reducer can also take a user-set K, which wins over everything else. For expanders with a cone angle above 45° you can import a K(Re) table written by the `step_k` tool of [cfd-simulation](https://github.com/rengincelik/cfd-simulation). It is used when the area ratio is within 10 % and Re is inside the table; otherwise the formula applies. The table comes from a 2D laminar **planar** solver, so for a round pipe it is an approximation.
+
 The Bernoulli term `½ρ(v₁² − v₂²)` is added in both cases. If the diameter changes between two components without a transition fitting (manual override), the joint is treated as a sudden expansion/contraction.
 
 **Flow regime** by Reynolds number:
@@ -226,7 +229,7 @@ Suction static head and losses also shift the operating point. Diagnostics flag 
 | Pipe | Darcy-Weisbach + Colebrook-White |
 | Elbow | K-coefficient (angle-dependent: RD, RU, UR, DR) |
 | Reducer | Contraction loss + Bernoulli |
-| Expander | Borda-Carnot + Bernoulli |
+| Expander | Crane TP-410 / Borda-Carnot (or imported CFD table) + Bernoulli |
 | Gate Valve | Crane TP-410 K-table, partial opening |
 | Ball Valve | Crane TP-410 K-table, partial opening |
 | Butterfly Valve | Crane TP-410 K-table, partial opening |
